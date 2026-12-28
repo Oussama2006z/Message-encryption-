@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oussama /Z — Encrypted Node</title>
+  <style>
+    :root {
+      --bg: #05070a;
+      --panel: #0b1017;
+      --panel-2: #0f1722;
+      --border: #1d2b3a;
+      --accent: #00f59b;
+      --accent-2: #00b8ff;
+      --danger: #ff4d6d;
+      --text: #e6f1ff;
+      --muted: #7f95ad;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+    }
+
+    /* 1. الشاشة السوداء المخفية (4 نقرات) */
+    #lock-screen {
+      position: fixed;
+      inset: 0;
+      background: #000000;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .lock-hint {
+      position: fixed;
+      bottom: 24px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 12px;
+      letter-spacing: 2px;
+      color: rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+    }
+
+    /* 2. واجهة التطبيق */
+    #app {
+      display: none;
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(0, 245, 155, 0.07), transparent 40%),
+        radial-gradient(circle at 85% 85%, rgba(0, 184, 255, 0.07), transparent 40%),
+        var(--bg);
+      padding: 18px;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: linear-gradient(180deg, rgba(15, 23, 34, 0.92), rgba(11, 16, 23, 0.96));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 18px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+
+    .badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 245, 155, 0.35);
+      color: var(--accent);
+      background: rgba(0, 245, 155, 0.08);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    label {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #06090f;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(0, 245, 155, 0.12);
+    }
+
+    button {
+      padding: 11px 16px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #031015;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .btn-danger {
+      background: rgba(255, 77, 109, 0.14);
+      border-color: rgba(255, 77, 109, 0.45);
+      color: #ff9cb0;
+    }
+
+    button:hover { transform: translateY(-1px); opacity: 0.96; }
+
+    .hidden { display: none !important; }
+
+    /* 3. شاشة انتظار 40 ثانية */
+    .cipher-box {
+      text-align: center;
+      padding: 20px 10px;
+    }
+
+    .timer {
+      font-family: ui-monospace, monospace;
+      font-size: 46px;
+      font-weight: 800;
+      color: var(--accent);
+      margin: 12px 0;
+    }
+
+    .progress-wrap {
+      width: 100%;
+      height: 10px;
+      background: #06090f;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin: 14px 0 18px;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 0.3s linear;
+    }
+
+    .log {
+      text-align: left;
+      direction: ltr;
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      color: #8eecc8;
+      background: #04070b;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      height: 150px;
+      overflow-y: auto;
+      line-height: 1.65;
+    }
+
+    /* 4. واجهة الدردشة */
+    .chat-layout {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 16px;
+      min-height: 540px;
+    }
+
+    @media (max-width: 780px) {
+      .chat-layout { grid-template-columns: 1fr; }
+    }
+
+    .sidebar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .my-code {
+      font-family: ui-monospace, monospace;
+      background: #04080d;
+      border: 1px dashed rgba(0, 245, 155, 0.5);
+      color: var(--accent);
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 13px;
+      word-break: break-all;
+      text-align: center;
+    }
+
+    .peer-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+      max-height: 290px;
+    }
+
+    .peer-item {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #070c13;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .peer-item.active {
+      border-color: var(--accent);
+      background: rgba(0, 245, 155, 0.08);
+    }
+
+    .chat-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .chat-top {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+    }
+
+    .messages {
+      flex: 1;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      max-height: 390px;
+    }
+
+    .msg {
+      max-width: 78%;
+      padding: 10px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      font-size: 14px;
+    }
+
+    .msg.mine {
+      align-self: flex-start;
+      border-color: rgba(0, 245, 155, 0.45);
+      background: rgba(0, 245, 155, 0.1);
+    }
+
+    .msg img {
+      display: block;
+      max-width: 240px;
+      max-height: 240px;
+      border-radius: 8px;
+      margin-top: 8px;
+      object-fit: cover;
+    }
+
+    .msg-meta {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .composer {
+      border-top: 1px solid var(--border);
+      padding: 10px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .composer input[type="text"] {
+      flex: 1;
+      margin: 0;
+    }
+
+    .error {
+      color: var(--danger);
+      font-size: 13px;
+      margin-top: 6px;
+    }
+
+    footer {
+      margin-top: 18px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- الشاشة السوداء المخفية -->
+  <div id="lock-screen" title="Tap 4 times">
+    <div class="lock-hint">••••</div>
+  </div>
+
+  <!-- التطبيق -->
+  <div id="app">
+    <div class="container">
+      <div class="card">
+        <div class="header">
+          <div class="brand">
+            <span class="dot"></span>
+            <span>Oussama /Z Cipher</span>
+          </div>
+          <div class="badge">TTL: 12 HOURS AUTO-DELETE</div>
+        </div>
+
+        <!-- خطوة 1: التسجيل -->
+        <section id="step-register">
+          <h2 style="margin-bottom: 14px; font-size: 18px;">تسجيل الهوية المشفرة</h2>
+          <div class="grid-2">
+            <div class="field">
+              <label for="firstName">الاسم</label>
+              <input id="firstName" type="text" placeholder="أدخل الاسم" />
+            </div>
+            <div class="field">
+              <label for="lastName">اللقب</label>
+              <input id="lastName" type="text" placeholder="أدخل اللقب" />
+            </div>
+            <div class="field">
+              <label for="birthDate">تاريخ الميلاد</label>
+              <input id="birthDate" type="date" />
+            </div>
+            <div class="field">
+              <label for="devCode">رمز المبرمج</label>
+              <input id="devCode" type="text" placeholder="مثال: OZ-DEV-2026" />
+            </div>
+          </div>
+          <div id="reg-error" class="error hidden"></div>
+          <button id="start-cipher-btn" class="btn-primary">إنشاء الرمز المشفر</button>
+        </section>
+
+        <!-- خطوة 2: انتظار 40 ثانية -->
+        <section id="step-cipher" class="hidden">
+          <div class="cipher-box">
+            <h3>يرجى الانتظار 40 ثانية لإنشاء رمزك المشفر</h3>
+            <div id="countdown" class="timer">40s</div>
+            <div class="progress-wrap">
+              <div id="progress-bar" class="progress-bar"></div>
+            </div>
+            <div id="cipher-log" class="log"></div>
+          </div>
+        </section>
+
+        <!-- خطوة 3: البحث والمراسلة -->
+        <section id="step-chat" class="hidden">
+          <div class="chat-layout">
+            <aside class="sidebar">
+              <div>
+                <div style="font-size: 12px; color: var(--muted); margin-bottom: 6px;">رمزك المشفر</div>
+                <div id="my-code" class="my-code"></div>
+              </div>
+
+              <div>
+                <label for="search-code">البحث عن شخص برمزه المشفر</label>
+                <div style="display: flex; gap: 6px; margin-top: 6px;">
+                  <input id="search-code" type="text" placeholder="OZ-XXXX-XXXX" style="padding: 9px 10px;" />
+                  <button id="search-btn" class="btn-primary" style="padding: 9px 12px;">بحث</button>
+                </div>
+                <div id="search-error" class="error hidden"></div>
+              </div>
+
+              <div style="font-size: 12px; color: var(--muted);">جهات الاتصال</div>
+              <div id="peer-list" class="peer-list"></div>
+
+              <button id="reset-btn" class="btn-danger" style="margin-top: auto;">إعادة ضبط الهوية</button>
+            </aside>
+
+            <main class="chat-panel">
+              <div class="chat-top">
+                <strong id="active-peer-label">اختر أو ابحث عن رمز مشفر للبدء</strong>
+                <span style="font-size: 12px; color: var(--muted);">تُحذف الرسائل بعد 12 ساعة</span>
+              </div>
+
+              <div id="messages" class="messages"></div>
+
+              <form id="composer" class="composer">
+                <input id="image-input" type="file" accept="image/*" class="hidden" />
+                <button type="button" id="attach-btn" class="btn-ghost">صورة</button>
+                <input id="msg-input" type="text" placeholder="اكتب رسالة مشفرة..." />
+                <button type="submit" class="btn-primary">إرسال</button>
+              </form>
+            </main>
+          </div>
+        </section>
+      </div>
+
+      <footer>جميع الحقوق محفوظة © Oussama /Z</footer>
+    </div>
+  </div>
+
+  <script>
+    const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+    const CIPHER_SECONDS = 40;
+    const STORAGE_KEY = "oussama_z_cipher_state_v1";
+
+    // --- 4 نقرات لفتح الشاشة السوداء ---
+    const lockScreen = document.getElementById("lock-screen");
+    const app = document.getElementById("app");
+    let tapTimes = [];
+
+    lockScreen.addEventListener("click", () => {
+      const now = Date.now();
+      tapTimes = tapTimes.filter(t => now - t < 1600);
+      tapTimes.push(now);
+      if (tapTimes.length >= 4) {
+        lockScreen.style.display = "none";
+        app.style.display = "block";
+        initApp();
+      }
+    });
+
+    // --- حالة التطبيق ---
+    let state = {
+      profile: null,
+      cipherCode: null,
+      peers: ["OZ-DEMO-0001"],
+      activePeer: "OZ-DEMO-0001",
+      messages: {} // { [peerCode]: [ { id, sender, text, image, createdAt } ] }
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state = {
+            ...state,
+            ...parsed,
+            peers: Array.from(new Set(["OZ-DEMO-0001", ...(parsed.peers || [])])),
+            messages: parsed.messages || {}
+          };
+        }
+      } catch (_) {}
+      purgeExpiredMessages();
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function purgeExpiredMessages() {
+      const cutoff = Date.now() - TWELVE_HOURS_MS;
+      let changed = false;
+      for (const peer of Object.keys(state.messages)) {
+        const before = state.messages[peer].length;
+        state.messages[peer] = state.messages[peer].filter(m => m.createdAt > cutoff);
+        if (state.messages[peer].length !== before) changed = true;
+      }
+      if (changed) saveState();
+    }
+
+    function generateCipherCode(profile) {
+      const seed = `${profile.firstName}|${profile.lastName}|${profile.birthDate}|${profile.devCode}|${Date.now()}`;
+      let h1 = 0x811c9dc5;
+      let h2 = 0x01000193;
+      for (let i = 0; i < seed.length; i++) {
+        const c = seed.charCodeAt(i);
+        h1 ^= c;
+        h1 = Math.imul(h1, 0x01000193);
+        h2 = (h2 * 31 + c) >>> 0;
+      }
+      const partA = (h1 >>> 0).toString(36).toUpperCase().padStart(5, "0").slice(0, 5);
+      const partB = (h2 >>> 0).toString(36).toUpperCase().padStart(5, "0").slice(0, 5);
+      return `OZ-${partA}-${partB}`;
+    }
+
+    // --- عناصر الواجهة ---
+    const stepReg = document.getElementById("step-register");
+    const stepCipher = document.getElementById("step-cipher");
+    const stepChat = document.getElementById("step-chat");
+
+    function showStep(step) {
+      stepReg.classList.toggle("hidden", step !== "register");
+      stepCipher.classList.toggle("hidden", step !== "cipher");
+      stepChat.classList.toggle("hidden", step !== "chat");
+    }
+
+    function initApp() {
+      loadState();
+      if (state.profile && state.cipherCode) {
+        renderChat();
+        showStep("chat");
+      } else {
+        showStep("register");
+      }
+    }
+
+    // --- التسجيل وانتظار 40 ثانية ---
+    document.getElementById("start-cipher-btn").addEventListener("click", () => {
+      const firstName = document.getElementById("firstName").value.trim();
+      const lastName = document.getElementById("lastName").value.trim();
+      const birthDate = document.getElementById("birthDate").value.trim();
+      const devCode = document.getElementById("devCode").value.trim();
+      const errEl = document.getElementById("reg-error");
+
+      if (!firstName || !lastName || !birthDate || !devCode) {
+        errEl.textContent = "يرجى ملء جميع الحقول المطلوبة.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      errEl.classList.add("hidden");
+
+      const profile = { firstName, lastName, birthDate, devCode };
+      const generatedCode = generateCipherCode(profile);
+
+      showStep("cipher");
+      runCipherTimer(profile, generatedCode);
+    });
+
+    function runCipherTimer(profile, generatedCode) {
+      const countdownEl = document.getElementById("countdown");
+      const barEl = document.getElementById("progress-bar");
+      const logEl = document.getElementById("cipher-log");
+      logEl.textContent = "";
+
+      const steps = [
+        "Initializing entropy pool...",
+        "Salting developer signature...",
+        "Deriving ECDH-like local fingerprint...",
+        "Verifying 12h ephemeral message policy...",
+        "Finalizing Oussama /Z cipher token..."
+      ];
+
+      let remaining = CIPHER_SECONDS;
+      countdownEl.textContent = `${remaining}s`;
+      barEl.style.width = "0%";
+
+      const interval = setInterval(() => {
+        remaining--;
+        const elapsed = CIPHER_SECONDS - remaining;
+        const pct = Math.min(100, Math.round((elapsed / CIPHER_SECONDS) * 100));
+
+        countdownEl.textContent = `${Math.max(0, remaining)}s`;
+        barEl.style.width = `${pct}%`;
+
+        if (elapsed % 8 === 0) {
+          const line = steps[Math.min(steps.length - 1, Math.floor(elapsed / 8))];
+          logEl.textContent += `[+${elapsed}s] ${line}\n`;
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        if (remaining <= 0) {
+          clearInterval(interval);
+          state.profile = profile;
+          state.cipherCode = generatedCode;
+          if (!state.messages["OZ-DEMO-0001"]) {
+            state.messages["OZ-DEMO-0001"] = [{
+              id: "welcome-1",
+              sender: "OZ-DEMO-0001",
+              text: "مرحباً بك في قناة Oussama /Z المشفرة. ستُحذف هذه الرسالة تلقائياً بعد 12 ساعة.",
+              image: null,
+              createdAt: Date.now()
+            }];
+          }
+          saveState();
+          renderChat();
+          showStep("chat");
+        }
+      }, 1000);
+    }
+
+    // --- البحث والمراسلة ---
+    function renderChat() {
+      document.getElementById("my-code").textContent = state.cipherCode;
+      renderPeers();
+      renderMessages();
+    }
+
+    function renderPeers() {
+      const listEl = document.getElementById("peer-list");
+      listEl.innerHTML = "";
+      state.peers.forEach(code => {
+        const div = document.createElement("div");
+        div.className = "peer-item" + (code === state.activePeer ? " active" : "");
+        div.textContent = code;
+        div.addEventListener("click", () => {
+          state.activePeer = code;
+          saveState();
+          renderPeers();
+          renderMessages();
+        });
+        listEl.appendChild(div);
+      });
+    }
+
+    function formatRemaining(createdAt) {
+      const left = Math.max(0, (createdAt + TWELVE_HOURS_MS) - Date.now());
+      const hrs = Math.floor(left / 3600000);
+      const mins = Math.floor((left % 3600000) / 60000);
+      return `يحذف خلال ${hrs}س ${mins}د`;
+    }
+
+    function renderMessages() {
+      purgeExpiredMessages();
+      const labelEl = document.getElementById("active-peer-label");
+      const boxEl = document.getElementById("messages");
+      labelEl.textContent = state.activePeer ? `محادثة مع: ${state.activePeer}` : "اختر رمزاً";
+      boxEl.innerHTML = "";
+
+      const list = state.messages[state.activePeer] || [];
+      if (!list.length) {
+        boxEl.innerHTML = `<div style="color: var(--muted); font-size: 13px; text-align: center; margin-top: 40px;">لا توجد رسائل حالياً.</div>`;
+        return;
+      }
+
+      list.forEach(msg => {
+        const item = document.createElement("div");
+        item.className = "msg" + (msg.sender === state.cipherCode ? " mine" : "");
+
+        if (msg.text) {
+          const p = document.createElement("div");
+          p.textContent = msg.text;
+          item.appendChild(p);
+        }
+
+        if (msg.image) {
+          const img = document.createElement("img");
+          img.src = msg.image;
+          img.alt = "صورة مرسلة";
+          item.appendChild(img);
+        }
+
+        const meta = document.createElement("div");
+        meta.className = "msg-meta";
+        meta.innerHTML = `<span>${msg.sender}</span><span>${formatRemaining(msg.createdAt)}</span>`;
+        item.appendChild(meta);
+
+        boxEl.appendChild(item);
+      });
+
+      boxEl.scrollTop = boxEl.scrollHeight;
+    }
+
+    document.getElementById("search-btn").addEventListener("click", () => {
+      const input = document.getElementById("search-code");
+      const err = document.getElementById("search-error");
+      const code = input.value.trim().toUpperCase();
+
+      if (!code) {
+        err.textContent = "أدخل رمزاً مشفراً للبحث.";
+        err.classList.remove("hidden");
+        return;
+      }
+      if (code === state.cipherCode) {
+        err.textContent = "هذا هو رمزك المشفر الحالي.";
+        err.classList.remove("hidden");
+        return;
+      }
+
+      err.classList.add("hidden");
+      if (!state.peers.includes(code)) state.peers.push(code);
+      state.activePeer = code;
+      if (!state.messages[code]) state.messages[code] = [];
+      saveState();
+      input.value = "";
+      renderPeers();
+      renderMessages();
+    });
+
+    // --- إرفاق وضغط الصور ---
+    let pendingImageDataUrl = null;
+    const imageInput = document.getElementById("image-input");
+    const attachBtn = document.getElementById("attach-btn");
+
+    attachBtn.addEventListener("click", () => imageInput.click());
+
+    imageInput.addEventListener("change", () => {
+      const file = imageInput.files && imageInput.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxSide = 800;
+          let { width, height } = img;
+          if (width > height && width > maxSide) {
+            height = Math.round((height * maxSide) / width);
+            width = maxSide;
+          } else if (height > maxSide) {
+            width = Math.round((width * maxSide) / height);
+            height = maxSide;
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          pendingImageDataUrl = canvas.toDataURL("image/jpeg", 0.72);
+          attachBtn.textContent = "صورة جاهزة ✓";
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById("composer").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!state.activePeer) return;
+
+      const msgInput = document.getElementById("msg-input");
+      const text = msgInput.value.trim();
+      if (!text && !pendingImageDataUrl) return;
+
+      if (!state.messages[state.activePeer]) state.messages[state.activePeer] = [];
+      state.messages[state.activePeer].push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        sender: state.cipherCode,
+        text,
+        image: pendingImageDataUrl,
+        createdAt: Date.now()
+      });
+
+      saveState();
+      msgInput.value = "";
+      imageInput.value = "";
+      pendingImageDataUrl = null;
+      attachBtn.textContent = "صورة";
+      renderMessages();
+    });
+
+    document.getElementById("reset-btn").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state = {
+        profile: null,
+        cipherCode: null,
+        peers: ["OZ-DEMO-0001"],
+        activePeer: "OZ-DEMO-0001",
+        messages: {}
+      };
+      showStep("register");
+    });
+
+    // تحديث عداد 12 ساعة والحذف التلقائي كل دقيقة
+    setInterval(() => {
+      if (!stepChat.classList.contains("hidden")) {
+        renderMessages();
+      }
+    }, 60000);
+  </script>
+</body>
+</html>
