@@ -285,7 +285,7 @@ $("admin-login-btn").onclick=async()=>{
     $("new-dev-code").value=cfg.data()?.devCode||"";
     $("admin-users").replaceChildren(...users.docs.map(d=>{const u=d.data(),e=document.createElement("div");e.textContent=`${u.code} — ${u.firstName} ${u.lastName} (${u.birthDate})`;return e;}));
     show($("admin-auth"),false); show($("admin-panel")); show($("admin-save-msg"),false);
-  } catch(e) { show($("admin-auth-err")); }
+  } catch(e) { fail("admin-auth-err","تعذر الدخول — السبب: "+(e.code||e.message)); }
 };
 $("save-dev-code-btn").onclick=async()=>{
   const devCode=$("new-dev-code").value.trim(); if(!devCode) return;
