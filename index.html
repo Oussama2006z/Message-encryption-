@@ -1,825 +1,297 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Oussama /Z — Encrypted Node</title>
-  <style>
-    :root {
-      --bg: #05070a;
-      --panel: #0b1017;
-      --panel-2: #0f1722;
-      --border: #1d2b3a;
-      --accent: #00f59b;
-      --accent-2: #00b8ff;
-      --danger: #ff4d6d;
-      --text: #e6f1ff;
-      --muted: #7f95ad;
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    html, body {
-      height: 100%;
-      background: var(--bg);
-      color: var(--text);
-      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
-    }
-
-    /* 1. الشاشة السوداء المخفية (4 نقرات) */
-    #lock-screen {
-      position: fixed;
-      inset: 0;
-      background: #000000;
-      z-index: 9999;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    .lock-hint {
-      position: fixed;
-      bottom: 24px;
-      left: 0;
-      right: 0;
-      text-align: center;
-      font-size: 12px;
-      letter-spacing: 2px;
-      color: rgba(255, 255, 255, 0.08);
-      pointer-events: none;
-    }
-
-    /* 2. واجهة التطبيق */
-    #app {
-      display: none;
-      min-height: 100%;
-      background:
-        radial-gradient(circle at 15% 15%, rgba(0, 245, 155, 0.07), transparent 40%),
-        radial-gradient(circle at 85% 85%, rgba(0, 184, 255, 0.07), transparent 40%),
-        var(--bg);
-      padding: 18px;
-    }
-
-    .container {
-      max-width: 980px;
-      margin: 0 auto;
-    }
-
-    .card {
-      background: linear-gradient(180deg, rgba(15, 23, 34, 0.92), rgba(11, 16, 23, 0.96));
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 22px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
-    }
-
-    .header {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 14px;
-      margin-bottom: 20px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      font-size: 18px;
-    }
-
-    .dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--accent);
-      box-shadow: 0 0 12px var(--accent);
-    }
-
-    .badge {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12px;
-      padding: 6px 10px;
-      border-radius: 999px;
-      border: 1px solid rgba(0, 245, 155, 0.35);
-      color: var(--accent);
-      background: rgba(0, 245, 155, 0.08);
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-      gap: 14px;
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin-bottom: 14px;
-    }
-
-    label {
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    input {
-      width: 100%;
-      padding: 12px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: #06090f;
-      color: var(--text);
-      font-size: 14px;
-      outline: none;
-    }
-
-    input:focus {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(0, 245, 155, 0.12);
-    }
-
-    button {
-      padding: 11px 16px;
-      border-radius: 10px;
-      border: 1px solid transparent;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: 0.15s ease;
-    }
-
-    .btn-primary {
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: #031015;
-    }
-
-    .btn-ghost {
-      background: transparent;
-      border-color: var(--border);
-      color: var(--text);
-    }
-
-    .btn-danger {
-      background: rgba(255, 77, 109, 0.14);
-      border-color: rgba(255, 77, 109, 0.45);
-      color: #ff9cb0;
-    }
-
-    button:hover { transform: translateY(-1px); opacity: 0.96; }
-
-    .hidden { display: none !important; }
-
-    /* 3. شاشة انتظار 40 ثانية */
-    .cipher-box {
-      text-align: center;
-      padding: 20px 10px;
-    }
-
-    .timer {
-      font-family: ui-monospace, monospace;
-      font-size: 46px;
-      font-weight: 800;
-      color: var(--accent);
-      margin: 12px 0;
-    }
-
-    .progress-wrap {
-      width: 100%;
-      height: 10px;
-      background: #06090f;
-      border-radius: 999px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      margin: 14px 0 18px;
-    }
-
-    .progress-bar {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--accent), var(--accent-2));
-      transition: width 0.3s linear;
-    }
-
-    .log {
-      text-align: left;
-      direction: ltr;
-      font-family: ui-monospace, monospace;
-      font-size: 12px;
-      color: #8eecc8;
-      background: #04070b;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-      height: 150px;
-      overflow-y: auto;
-      line-height: 1.65;
-    }
-
-    /* 4. واجهة الدردشة */
-    .chat-layout {
-      display: grid;
-      grid-template-columns: 280px 1fr;
-      gap: 16px;
-      min-height: 540px;
-    }
-
-    @media (max-width: 780px) {
-      .chat-layout { grid-template-columns: 1fr; }
-    }
-
-    .sidebar {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .my-code {
-      font-family: ui-monospace, monospace;
-      background: #04080d;
-      border: 1px dashed rgba(0, 245, 155, 0.5);
-      color: var(--accent);
-      padding: 10px;
-      border-radius: 10px;
-      font-size: 13px;
-      word-break: break-all;
-      text-align: center;
-    }
-
-    .peer-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      overflow-y: auto;
-      max-height: 290px;
-    }
-
-    .peer-item {
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: #070c13;
-      cursor: pointer;
-      font-size: 13px;
-    }
-
-    .peer-item.active {
-      border-color: var(--accent);
-      background: rgba(0, 245, 155, 0.08);
-    }
-
-    .chat-panel {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-
-    .chat-top {
-      padding: 12px 16px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 14px;
-    }
-
-    .messages {
-      flex: 1;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      overflow-y: auto;
-      max-height: 390px;
-    }
-
-    .msg {
-      max-width: 78%;
-      padding: 10px 13px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--panel-2);
-      font-size: 14px;
-    }
-
-    .msg.mine {
-      align-self: flex-start;
-      border-color: rgba(0, 245, 155, 0.45);
-      background: rgba(0, 245, 155, 0.1);
-    }
-
-    .msg img {
-      display: block;
-      max-width: 240px;
-      max-height: 240px;
-      border-radius: 8px;
-      margin-top: 8px;
-      object-fit: cover;
-    }
-
-    .msg-meta {
-      margin-top: 6px;
-      font-size: 11px;
-      color: var(--muted);
-      display: flex;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .composer {
-      border-top: 1px solid var(--border);
-      padding: 10px;
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-
-    .composer input[type="text"] {
-      flex: 1;
-      margin: 0;
-    }
-
-    .error {
-      color: var(--danger);
-      font-size: 13px;
-      margin-top: 6px;
-    }
-
-    footer {
-      margin-top: 18px;
-      text-align: center;
-      color: var(--muted);
-      font-size: 12px;
-    }
-  </style>
-</head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Oussama /Z — Encrypted Network</title>
+<style>
+:root{--bg:#05070a;--panel:#0b1017;--panel-2:#0f1722;--border:#1d2b3a;--accent:#00f59b;--accent-2:#00b8ff;--danger:#ff4d6d;--text:#e6f1ff;--muted:#7f95ad}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+#lock-screen{position:fixed;inset:0;background:#000;z-index:9999;user-select:none;-webkit-tap-highlight-color:transparent;cursor:pointer}
+.lock-hint{position:fixed;bottom:24px;left:0;right:0;text-align:center;font-size:12px;letter-spacing:3px;color:rgba(255,255,255,.08)}
+#gesture-canvas{position:fixed;inset:0;z-index:9500;pointer-events:none}
+#app{display:none;min-height:100%;padding:18px;background:radial-gradient(circle at 15% 15%,rgba(0,245,155,.07),transparent 40%),radial-gradient(circle at 85% 85%,rgba(0,184,255,.07),transparent 40%),var(--bg)}
+.container{max-width:1020px;margin:0 auto}
+.card{background:linear-gradient(180deg,rgba(15,23,34,.94),rgba(11,16,23,.98));border:1px solid var(--border);border-radius:16px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.55)}
+.header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:14px;margin-bottom:20px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+.badge{font:12px ui-monospace,monospace;padding:6px 10px;border-radius:999px;border:1px solid rgba(0,245,155,.35);color:var(--accent);background:rgba(0,245,155,.08)}
+.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+label{font-size:13px;color:var(--muted)}
+input{width:100%;min-width:0;padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:#06090f;color:var(--text);font-size:14px;outline:none}
+input:focus{border-color:var(--accent)}
+button{padding:11px 16px;border-radius:10px;border:1px solid transparent;font-size:14px;font-weight:600;cursor:pointer}
+.btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#031015}
+.btn-ghost{background:transparent;border-color:var(--border);color:var(--text)}
+.btn-danger{background:rgba(255,77,109,.14);border-color:rgba(255,77,109,.45);color:#ff9cb0}
+.hidden{display:none!important}
+.error{color:var(--danger);font-size:13px;margin:8px 0}
+.ok{color:var(--accent);font-size:13px;margin-top:8px}
+.cipher-box{text-align:center;padding:20px 10px}
+.timer{font:800 46px ui-monospace,monospace;color:var(--accent);margin:12px 0}
+.progress-wrap{height:10px;background:#06090f;border-radius:999px;overflow:hidden;border:1px solid var(--border);margin:14px 0 18px}
+.progress-bar{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent-2))}
+.log{text-align:left;direction:ltr;white-space:pre-wrap;font:12px/1.65 ui-monospace,monospace;color:#8eecc8;background:#04070b;border:1px solid var(--border);border-radius:12px;padding:14px;height:150px;overflow-y:auto}
+.chat-layout{display:grid;grid-template-columns:290px 1fr;gap:16px;min-height:550px}
+@media(max-width:780px){.chat-layout{grid-template-columns:1fr}}
+.sidebar,.chat-panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;display:flex;flex-direction:column}
+.sidebar{padding:14px;gap:12px}
+.my-code{font:13px ui-monospace,monospace;background:#04080d;border:1px dashed rgba(0,245,155,.5);color:var(--accent);padding:10px;border-radius:10px;text-align:center;user-select:all}
+.peer-list{display:flex;flex-direction:column;gap:8px;overflow-y:auto;max-height:290px}
+.peer-item{padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#070c13;cursor:pointer;font:13px ui-monospace,monospace}
+.peer-item.active{border-color:var(--accent);background:rgba(0,245,155,.08)}
+.chat-top{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:14px}
+.messages{flex:1;padding:16px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;max-height:410px}
+.msg{max-width:78%;padding:10px 13px;border-radius:12px;border:1px solid var(--border);background:var(--panel-2);font-size:14px;align-self:flex-end;word-break:break-word}
+.msg.mine{align-self:flex-start;border-color:rgba(0,245,155,.45);background:rgba(0,245,155,.1)}
+.msg img{display:block;max-width:100%;max-height:240px;border-radius:8px;margin-top:8px}
+.msg-meta{margin-top:6px;font-size:11px;color:var(--muted)}
+.composer{border-top:1px solid var(--border);padding:10px;display:flex;gap:8px}
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:9800;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{width:100%;max-width:460px;background:var(--panel);border:1px solid var(--accent);border-radius:16px;padding:20px}
+.users-box{max-height:180px;overflow-y:auto;background:#05080d;border:1px solid var(--border);border-radius:10px;padding:10px;font-size:12px;margin-top:10px}
+footer{margin-top:18px;text-align:center;color:var(--muted);font-size:12px}
+</style></head>
 <body>
+<div id="lock-screen"><div class="lock-hint">••••</div></div>
+<canvas id="gesture-canvas"></canvas>
+<div id="app"><div class="container"><div class="card">
+<div class="header"><div class="brand"><span class="dot"></span>Oussama /Z Cipher Net</div>
+<div><span id="sync-badge" class="badge">SYNC: ...</span> <span class="badge">AUTO-DELETE: 12H</span></div></div>
+<section id="step-register">
+<h2 style="margin-bottom:14px;font-size:18px">تسجيل الهوية المشفرة</h2>
+<div class="grid-2">
+<div class="field"><label for="firstName">الاسم</label><input id="firstName"></div>
+<div class="field"><label for="lastName">اللقب</label><input id="lastName"></div>
+<div class="field"><label for="birthDate">تاريخ الميلاد</label><input id="birthDate" type="date"></div>
+<div class="field"><label for="devCodeInput">رمز المبرمج (إلزامي)</label><input id="devCodeInput" dir="ltr"></div>
+</div>
+<div id="reg-error" class="error hidden"></div>
+<button id="start-cipher-btn" class="btn-primary">التحقق وإنشاء الرمز المشفر</button>
+</section>
+<section id="step-cipher" class="hidden"><div class="cipher-box">
+<h3>يرجى الانتظار 40 ثانية لإنشاء رمزك المشفر</h3><div id="countdown" class="timer">40s</div>
+<div class="progress-wrap"><div id="progress-bar" class="progress-bar"></div></div><div id="cipher-log" class="log"></div>
+</div></section>
+<section id="step-chat" class="hidden"><div class="chat-layout">
+<aside class="sidebar">
+<label>رمزك المشفر</label><div id="my-code" class="my-code"></div>
+<label for="search-code">البحث عن شخص برمزه المشفر</label>
+<div style="display:flex;gap:6px"><input id="search-code" dir="ltr" placeholder="OZ-XXXXX-XXXXX"><button id="search-btn" class="btn-primary">بحث</button></div>
+<div id="search-error" class="error hidden"></div>
+<label>جهات الاتصال</label><div id="peer-list" class="peer-list"></div>
+<button id="reset-btn" class="btn-danger" style="margin-top:auto">إعادة ضبط الهوية</button>
+</aside>
+<main class="chat-panel">
+<div class="chat-top"><strong id="active-peer-label"></strong><span style="font-size:12px;color:var(--muted)">تُحذف الرسائل بعد 12 ساعة</span></div>
+<div id="messages" class="messages"></div>
+<form id="composer" class="composer"><input id="image-input" type="file" accept="image/*" class="hidden"><button type="button" id="attach-btn" class="btn-ghost">صورة</button><input id="msg-input" placeholder="اكتب رسالة..."><button class="btn-primary">إرسال</button></form>
+</main></div></section>
+</div><footer>جميع الحقوق محفوظة © Oussama /Z — ارسم دائرة على الشاشة لفتح لوحة المسؤول</footer></div></div>
+<div id="admin-modal" class="modal-backdrop hidden"><div class="modal">
+<div id="admin-auth"><h3 style="margin-bottom:12px">لوحة المسؤول — كلمة المرور</h3>
+<div class="field"><input id="admin-pass" type="password" placeholder="أدخل كلمة المرور"></div>
+<div id="admin-auth-err" class="error hidden">تعذر الدخول. تأكد من كلمة المرور.</div>
+<button id="admin-login-btn" class="btn-primary">دخول</button> <button id="admin-close-1" class="btn-ghost">إغلاق</button></div>
+<div id="admin-panel" class="hidden"><h3 style="margin-bottom:12px">إدارة رمز المبرمج</h3>
+<div class="field"><label for="new-dev-code">الرمز الحالي / الجديد للمبرمج</label><input id="new-dev-code" dir="ltr"></div>
+<button id="save-dev-code-btn" class="btn-primary">حفظ وتحديث الكود</button> <button id="admin-close-2" class="btn-ghost">إغلاق</button>
+<div id="admin-save-msg" class="ok hidden"></div>
+<div style="margin-top:16px;font-size:13px;color:var(--muted)">الأعضاء المسجلون</div><div id="admin-users" class="users-box"></div>
+</div></div></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInAnonymously,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,getDocs,setDoc,addDoc,deleteDoc,collection,query,where,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-  <!-- الشاشة السوداء المخفية -->
-  <div id="lock-screen" title="Tap 4 times">
-    <div class="lock-hint">••••</div>
-  </div>
+// الصق إعدادات مشروعك هنا
+const FIREBASE_CONFIG = { apiKey:"AIzaSyBlYoEJiCiDQTnO8cvwQJPtoM3GJjK8qmg", authDomain:"oussama-79026.firebaseapp.com", projectId:"oussama-79026", storageBucket:"oussama-79026.firebasestorage.app", messagingSenderId:"1015748050175", appId:"1:1015748050175:web:324f8ca7a7b1c74c3720ca" };
+const ADMIN_EMAIL = "admin@oz.net"; // كلمة المرور تُحفظ في Firebase وليس هنا
+const TTL = 12*3600*1000;
+const $ = id => document.getElementById(id);
+const show = (el,on=true) => el.classList.toggle("hidden",!on);
+const fail = (id,t) => { $(id).textContent=t; show($(id)); };
 
-  <!-- التطبيق -->
-  <div id="app">
-    <div class="container">
-      <div class="card">
-        <div class="header">
-          <div class="brand">
-            <span class="dot"></span>
-            <span>Oussama /Z Cipher</span>
-          </div>
-          <div class="badge">TTL: 12 HOURS AUTO-DELETE</div>
-        </div>
+let auth,db,adminAuth,adminDb,me=null,active=null,all=[],unsub=null;
+try {
+  const app=initializeApp(FIREBASE_CONFIG), adm=initializeApp(FIREBASE_CONFIG,"admin");
+  auth=getAuth(app); db=getFirestore(app); adminAuth=getAuth(adm); adminDb=getFirestore(adm);
+  $("sync-badge").textContent="SYNC: LIVE";
+} catch(e) { $("sync-badge").textContent="SYNC: OFF"; }
 
-        <!-- خطوة 1: التسجيل -->
-        <section id="step-register">
-          <h2 style="margin-bottom: 14px; font-size: 18px;">تسجيل الهوية المشفرة</h2>
-          <div class="grid-2">
-            <div class="field">
-              <label for="firstName">الاسم</label>
-              <input id="firstName" type="text" placeholder="أدخل الاسم" />
-            </div>
-            <div class="field">
-              <label for="lastName">اللقب</label>
-              <input id="lastName" type="text" placeholder="أدخل اللقب" />
-            </div>
-            <div class="field">
-              <label for="birthDate">تاريخ الميلاد</label>
-              <input id="birthDate" type="date" />
-            </div>
-            <div class="field">
-              <label for="devCode">رمز المبرمج</label>
-              <input id="devCode" type="text" placeholder="مثال: OZ-DEV-2026" />
-            </div>
-          </div>
-          <div id="reg-error" class="error hidden"></div>
-          <button id="start-cipher-btn" class="btn-primary">إنشاء الرمز المشفر</button>
-        </section>
+function showStep(s){ for(const n of ["register","cipher","chat"]) show($("step-"+n),n===s); }
 
-        <!-- خطوة 2: انتظار 40 ثانية -->
-        <section id="step-cipher" class="hidden">
-          <div class="cipher-box">
-            <h3>يرجى الانتظار 40 ثانية لإنشاء رمزك المشفر</h3>
-            <div id="countdown" class="timer">40s</div>
-            <div class="progress-wrap">
-              <div id="progress-bar" class="progress-bar"></div>
-            </div>
-            <div id="cipher-log" class="log"></div>
-          </div>
-        </section>
+async function initApp(){
+  showStep("register");
+  try {
+    await auth.authStateReady();
+    if(!auth.currentUser) await signInAnonymously(auth);
+    const p=await getDoc(doc(db,"profiles",auth.currentUser.uid));
+    if(p.exists()) await enter(p.data().code);
+  } catch(e) { fail("reg-error","تعذر الاتصال. تأكد من إعدادات Firebase."); }
+}
 
-        <!-- خطوة 3: البحث والمراسلة -->
-        <section id="step-chat" class="hidden">
-          <div class="chat-layout">
-            <aside class="sidebar">
-              <div>
-                <div style="font-size: 12px; color: var(--muted); margin-bottom: 6px;">رمزك المشفر</div>
-                <div id="my-code" class="my-code"></div>
-              </div>
+async function enter(code){
+  // يعيد إنشاء السجل العام إن انقطع التسجيل
+  const ref=doc(db,"users",code);
+  if(!(await getDoc(ref)).exists()) await setDoc(ref,{uid:auth.currentUser.uid});
+  me=code; $("my-code").textContent=code; showStep("chat");
+  unsub?.();
+  unsub=onSnapshot(query(collection(db,"messages"),where("members","array-contains",auth.currentUser.uid)), snap=>{
+    all=snap.docs.map(d=>({...d.data(),ref:d.ref})).sort((a,b)=>a.createdAt-b.createdAt);
+    render();
+  });
+}
 
-              <div>
-                <label for="search-code">البحث عن شخص برمزه المشفر</label>
-                <div style="display: flex; gap: 6px; margin-top: 6px;">
-                  <input id="search-code" type="text" placeholder="OZ-XXXX-XXXX" style="padding: 9px 10px;" />
-                  <button id="search-btn" class="btn-primary" style="padding: 9px 12px;">بحث</button>
-                </div>
-                <div id="search-error" class="error hidden"></div>
-              </div>
+const peersKey = () => "oz_peers_"+me;
+const saved = () => JSON.parse(localStorage.getItem(peersKey())||"[]");
+const other = m => m.from===me ? m.to : m.from;
 
-              <div style="font-size: 12px; color: var(--muted);">جهات الاتصال</div>
-              <div id="peer-list" class="peer-list"></div>
+function render(){
+  if(!me) return;
+  all.filter(m=>m.createdAt<Date.now()-TTL).forEach(m=>deleteDoc(m.ref).catch(()=>{}));
+  const live=all.filter(m=>m.createdAt>=Date.now()-TTL);
+  $("peer-list").replaceChildren(...[...new Set([...saved(),...live.map(other)])].map(c=>{
+    const el=document.createElement("div");
+    el.className="peer-item"+(c===active?" active":""); el.textContent=c;
+    el.onclick=()=>{active=c;render();};
+    return el;
+  }));
+  $("active-peer-label").textContent=active?"محادثة مع: "+active:"ابحث عن رمز مشفر للبدء";
+  const box=$("messages");
+  box.replaceChildren(...live.filter(m=>other(m)===active).map(m=>{
+    const item=document.createElement("div"); item.className="msg"+(m.from===me?" mine":"");
+    const add=(tag,cls,t)=>{const e=document.createElement(tag);e.className=cls;e.textContent=t||"";item.appendChild(e);return e;};
+    if(m.text) add("div","",m.text);
+    if(m.image?.startsWith("data:image/")) add("img","").src=m.image;
+    const left=Math.max(0,m.createdAt+TTL-Date.now());
+    add("div","msg-meta",`${m.from} · يحذف خلال ${Math.floor(left/3600000)}س ${Math.floor(left%3600000/60000)}د`);
+    return item;
+  }));
+  box.scrollTop=box.scrollHeight;
+}
+setInterval(render,60000);
 
-              <button id="reset-btn" class="btn-danger" style="margin-top: auto;">إعادة ضبط الهوية</button>
-            </aside>
+$("start-cipher-btn").onclick=async()=>{
+  const [firstName,lastName,birthDate,invite]=["firstName","lastName","birthDate","devCodeInput"].map(i=>$(i).value.trim());
+  if(!firstName||!lastName||!birthDate||!invite) return fail("reg-error","يرجى ملء جميع الحقول.");
+  const code="OZ-"+[0,1].map(()=>crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().padStart(5,"0").slice(-5)).join("-");
+  $("start-cipher-btn").disabled=true;
+  try {
+    // الخادم يرفض الحفظ إذا كان رمز المبرمج خاطئاً
+    await setDoc(doc(db,"profiles",auth.currentUser.uid),{code,firstName,lastName,birthDate,invite});
+  } catch(e) {
+    $("start-cipher-btn").disabled=false;
+    return fail("reg-error","رمز المبرمج غير صحيح أو تعذر الاتصال.");
+  }
+  show($("reg-error"),false); showStep("cipher");
+  let n=0; $("cipher-log").textContent="Generating cipher code...\n";
+  const t=setInterval(async()=>{
+    n++; $("countdown").textContent=(40-n)+"s"; $("progress-bar").style.width=n*2.5+"%";
+    if(n%8===0) $("cipher-log").textContent+=`[+${n}s] working...\n`;
+    if(n>=40){ clearInterval(t); $("start-cipher-btn").disabled=false; await enter(code); }
+  },1000);
+};
 
-            <main class="chat-panel">
-              <div class="chat-top">
-                <strong id="active-peer-label">اختر أو ابحث عن رمز مشفر للبدء</strong>
-                <span style="font-size: 12px; color: var(--muted);">تُحذف الرسائل بعد 12 ساعة</span>
-              </div>
+$("search-btn").onclick=async()=>{
+  const c=$("search-code").value.trim().toUpperCase();
+  if(!c||c===me||c.includes("/")) return fail("search-error","أدخل رمز شخص آخر.");
+  if(!(await getDoc(doc(db,"users",c))).exists()) return fail("search-error","هذا الرمز غير مسجل في الشبكة.");
+  show($("search-error"),false);
+  localStorage.setItem(peersKey(),JSON.stringify([...new Set([...saved(),c])]));
+  active=c; $("search-code").value=""; render();
+};
 
-              <div id="messages" class="messages"></div>
+let pendingImg=null;
+$("attach-btn").onclick=()=>$("image-input").click();
+$("image-input").onchange=()=>{
+  const f=$("image-input").files[0]; if(!f) return;
+  const img=new Image();
+  img.onload=()=>{
+    const k=Math.min(1,720/Math.max(img.width,img.height)), c=document.createElement("canvas");
+    c.width=img.width*k; c.height=img.height*k;
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    pendingImg=c.toDataURL("image/jpeg",0.7); $("attach-btn").textContent="صورة ✓";
+    URL.revokeObjectURL(img.src);
+  };
+  img.src=URL.createObjectURL(f);
+};
 
-              <form id="composer" class="composer">
-                <input id="image-input" type="file" accept="image/*" class="hidden" />
-                <button type="button" id="attach-btn" class="btn-ghost">صورة</button>
-                <input id="msg-input" type="text" placeholder="اكتب رسالة مشفرة..." />
-                <button type="submit" class="btn-primary">إرسال</button>
-              </form>
-            </main>
-          </div>
-        </section>
-      </div>
+$("composer").onsubmit=async e=>{
+  e.preventDefault();
+  const text=$("msg-input").value.trim();
+  if(!active||(!text&&!pendingImg)) return;
+  try {
+    const peer=(await getDoc(doc(db,"users",active))).data();
+    await addDoc(collection(db,"messages"),{members:[auth.currentUser.uid,peer.uid],from:me,to:active,text,image:pendingImg,createdAt:Date.now()});
+    $("msg-input").value=""; $("image-input").value=""; pendingImg=null; $("attach-btn").textContent="صورة";
+  } catch(e) { alert("تعذر الإرسال"); }
+};
 
-      <footer>جميع الحقوق محفوظة © Oussama /Z</footer>
-    </div>
-  </div>
+$("reset-btn").onclick=async()=>{
+  if(!confirm("ستفقد رمزك الحالي نهائياً. متابعة؟")) return;
+  unsub?.(); me=null; active=null; all=[];
+  await signOut(auth); await initApp();
+};
 
-  <script>
-    const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
-    const CIPHER_SECONDS = 40;
-    const STORAGE_KEY = "oussama_z_cipher_state_v1";
+// 4 نقرات
+let taps=[];
+$("lock-screen").onclick=()=>{
+  const now=Date.now(); taps=[...taps.filter(t=>now-t<1600),now];
+  if(taps.length>=4){ $("lock-screen").style.display="none"; $("app").style.display="block"; initApp(); }
+};
 
-    // --- 4 نقرات لفتح الشاشة السوداء ---
-    const lockScreen = document.getElementById("lock-screen");
-    const app = document.getElementById("app");
-    let tapTimes = [];
+// رسم دائرة (لمس أو فأرة)
+const cv=$("gesture-canvas"), g=cv.getContext("2d");
+let pts=null;
+const size=()=>{cv.width=innerWidth;cv.height=innerHeight;}; size(); addEventListener("resize",size);
+function start(p,target){
+  if($("lock-screen").style.display!=="none"||target.closest("#admin-modal,input,button")) return;
+  pts=[p];
+}
+function move(p){
+  if(!pts) return;
+  const a=pts.at(-1); pts.push(p);
+  g.strokeStyle="#00f59b"; g.lineWidth=3; g.beginPath(); g.moveTo(a.clientX,a.clientY); g.lineTo(p.clientX,p.clientY); g.stroke();
+}
+function end(){
+  if(!pts) return;
+  const P=pts; pts=null; g.clearRect(0,0,cv.width,cv.height);
+  if(P.length<12) return;
+  const xs=P.map(p=>p.clientX), ys=P.map(p=>p.clientY);
+  const w=Math.max(...xs)-Math.min(...xs), h=Math.max(...ys)-Math.min(...ys);
+  const len=P.slice(1).reduce((s,p,i)=>s+Math.hypot(p.clientX-P[i].clientX,p.clientY-P[i].clientY),0);
+  const gap=Math.hypot(P.at(-1).clientX-P[0].clientX,P.at(-1).clientY-P[0].clientY);
+  if(w>80&&h>80&&Math.min(w,h)/Math.max(w,h)>0.55&&gap<Math.max(w,h)*0.45&&len>(w+h)*1.3) openAdmin();
+}
+addEventListener("touchstart",e=>start(e.touches[0],e.target),{passive:true});
+addEventListener("touchmove",e=>move(e.touches[0]),{passive:true});
+addEventListener("touchend",end);
+addEventListener("mousedown",e=>start(e,e.target));
+addEventListener("mousemove",move);
+addEventListener("mouseup",end);
 
-    lockScreen.addEventListener("click", () => {
-      const now = Date.now();
-      tapTimes = tapTimes.filter(t => now - t < 1600);
-      tapTimes.push(now);
-      if (tapTimes.length >= 4) {
-        lockScreen.style.display = "none";
-        app.style.display = "block";
-        initApp();
-      }
-    });
-
-    // --- حالة التطبيق ---
-    let state = {
-      profile: null,
-      cipherCode: null,
-      peers: ["OZ-DEMO-0001"],
-      activePeer: "OZ-DEMO-0001",
-      messages: {} // { [peerCode]: [ { id, sender, text, image, createdAt } ] }
-    };
-
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          state = {
-            ...state,
-            ...parsed,
-            peers: Array.from(new Set(["OZ-DEMO-0001", ...(parsed.peers || [])])),
-            messages: parsed.messages || {}
-          };
-        }
-      } catch (_) {}
-      purgeExpiredMessages();
-    }
-
-    function saveState() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    }
-
-    function purgeExpiredMessages() {
-      const cutoff = Date.now() - TWELVE_HOURS_MS;
-      let changed = false;
-      for (const peer of Object.keys(state.messages)) {
-        const before = state.messages[peer].length;
-        state.messages[peer] = state.messages[peer].filter(m => m.createdAt > cutoff);
-        if (state.messages[peer].length !== before) changed = true;
-      }
-      if (changed) saveState();
-    }
-
-    function generateCipherCode(profile) {
-      const seed = `${profile.firstName}|${profile.lastName}|${profile.birthDate}|${profile.devCode}|${Date.now()}`;
-      let h1 = 0x811c9dc5;
-      let h2 = 0x01000193;
-      for (let i = 0; i < seed.length; i++) {
-        const c = seed.charCodeAt(i);
-        h1 ^= c;
-        h1 = Math.imul(h1, 0x01000193);
-        h2 = (h2 * 31 + c) >>> 0;
-      }
-      const partA = (h1 >>> 0).toString(36).toUpperCase().padStart(5, "0").slice(0, 5);
-      const partB = (h2 >>> 0).toString(36).toUpperCase().padStart(5, "0").slice(0, 5);
-      return `OZ-${partA}-${partB}`;
-    }
-
-    // --- عناصر الواجهة ---
-    const stepReg = document.getElementById("step-register");
-    const stepCipher = document.getElementById("step-cipher");
-    const stepChat = document.getElementById("step-chat");
-
-    function showStep(step) {
-      stepReg.classList.toggle("hidden", step !== "register");
-      stepCipher.classList.toggle("hidden", step !== "cipher");
-      stepChat.classList.toggle("hidden", step !== "chat");
-    }
-
-    function initApp() {
-      loadState();
-      if (state.profile && state.cipherCode) {
-        renderChat();
-        showStep("chat");
-      } else {
-        showStep("register");
-      }
-    }
-
-    // --- التسجيل وانتظار 40 ثانية ---
-    document.getElementById("start-cipher-btn").addEventListener("click", () => {
-      const firstName = document.getElementById("firstName").value.trim();
-      const lastName = document.getElementById("lastName").value.trim();
-      const birthDate = document.getElementById("birthDate").value.trim();
-      const devCode = document.getElementById("devCode").value.trim();
-      const errEl = document.getElementById("reg-error");
-
-      if (!firstName || !lastName || !birthDate || !devCode) {
-        errEl.textContent = "يرجى ملء جميع الحقول المطلوبة.";
-        errEl.classList.remove("hidden");
-        return;
-      }
-      errEl.classList.add("hidden");
-
-      const profile = { firstName, lastName, birthDate, devCode };
-      const generatedCode = generateCipherCode(profile);
-
-      showStep("cipher");
-      runCipherTimer(profile, generatedCode);
-    });
-
-    function runCipherTimer(profile, generatedCode) {
-      const countdownEl = document.getElementById("countdown");
-      const barEl = document.getElementById("progress-bar");
-      const logEl = document.getElementById("cipher-log");
-      logEl.textContent = "";
-
-      const steps = [
-        "Initializing entropy pool...",
-        "Salting developer signature...",
-        "Deriving ECDH-like local fingerprint...",
-        "Verifying 12h ephemeral message policy...",
-        "Finalizing Oussama /Z cipher token..."
-      ];
-
-      let remaining = CIPHER_SECONDS;
-      countdownEl.textContent = `${remaining}s`;
-      barEl.style.width = "0%";
-
-      const interval = setInterval(() => {
-        remaining--;
-        const elapsed = CIPHER_SECONDS - remaining;
-        const pct = Math.min(100, Math.round((elapsed / CIPHER_SECONDS) * 100));
-
-        countdownEl.textContent = `${Math.max(0, remaining)}s`;
-        barEl.style.width = `${pct}%`;
-
-        if (elapsed % 8 === 0) {
-          const line = steps[Math.min(steps.length - 1, Math.floor(elapsed / 8))];
-          logEl.textContent += `[+${elapsed}s] ${line}\n`;
-          logEl.scrollTop = logEl.scrollHeight;
-        }
-
-        if (remaining <= 0) {
-          clearInterval(interval);
-          state.profile = profile;
-          state.cipherCode = generatedCode;
-          if (!state.messages["OZ-DEMO-0001"]) {
-            state.messages["OZ-DEMO-0001"] = [{
-              id: "welcome-1",
-              sender: "OZ-DEMO-0001",
-              text: "مرحباً بك في قناة Oussama /Z المشفرة. ستُحذف هذه الرسالة تلقائياً بعد 12 ساعة.",
-              image: null,
-              createdAt: Date.now()
-            }];
-          }
-          saveState();
-          renderChat();
-          showStep("chat");
-        }
-      }, 1000);
-    }
-
-    // --- البحث والمراسلة ---
-    function renderChat() {
-      document.getElementById("my-code").textContent = state.cipherCode;
-      renderPeers();
-      renderMessages();
-    }
-
-    function renderPeers() {
-      const listEl = document.getElementById("peer-list");
-      listEl.innerHTML = "";
-      state.peers.forEach(code => {
-        const div = document.createElement("div");
-        div.className = "peer-item" + (code === state.activePeer ? " active" : "");
-        div.textContent = code;
-        div.addEventListener("click", () => {
-          state.activePeer = code;
-          saveState();
-          renderPeers();
-          renderMessages();
-        });
-        listEl.appendChild(div);
-      });
-    }
-
-    function formatRemaining(createdAt) {
-      const left = Math.max(0, (createdAt + TWELVE_HOURS_MS) - Date.now());
-      const hrs = Math.floor(left / 3600000);
-      const mins = Math.floor((left % 3600000) / 60000);
-      return `يحذف خلال ${hrs}س ${mins}د`;
-    }
-
-    function renderMessages() {
-      purgeExpiredMessages();
-      const labelEl = document.getElementById("active-peer-label");
-      const boxEl = document.getElementById("messages");
-      labelEl.textContent = state.activePeer ? `محادثة مع: ${state.activePeer}` : "اختر رمزاً";
-      boxEl.innerHTML = "";
-
-      const list = state.messages[state.activePeer] || [];
-      if (!list.length) {
-        boxEl.innerHTML = `<div style="color: var(--muted); font-size: 13px; text-align: center; margin-top: 40px;">لا توجد رسائل حالياً.</div>`;
-        return;
-      }
-
-      list.forEach(msg => {
-        const item = document.createElement("div");
-        item.className = "msg" + (msg.sender === state.cipherCode ? " mine" : "");
-
-        if (msg.text) {
-          const p = document.createElement("div");
-          p.textContent = msg.text;
-          item.appendChild(p);
-        }
-
-        if (msg.image) {
-          const img = document.createElement("img");
-          img.src = msg.image;
-          img.alt = "صورة مرسلة";
-          item.appendChild(img);
-        }
-
-        const meta = document.createElement("div");
-        meta.className = "msg-meta";
-        meta.innerHTML = `<span>${msg.sender}</span><span>${formatRemaining(msg.createdAt)}</span>`;
-        item.appendChild(meta);
-
-        boxEl.appendChild(item);
-      });
-
-      boxEl.scrollTop = boxEl.scrollHeight;
-    }
-
-    document.getElementById("search-btn").addEventListener("click", () => {
-      const input = document.getElementById("search-code");
-      const err = document.getElementById("search-error");
-      const code = input.value.trim().toUpperCase();
-
-      if (!code) {
-        err.textContent = "أدخل رمزاً مشفراً للبحث.";
-        err.classList.remove("hidden");
-        return;
-      }
-      if (code === state.cipherCode) {
-        err.textContent = "هذا هو رمزك المشفر الحالي.";
-        err.classList.remove("hidden");
-        return;
-      }
-
-      err.classList.add("hidden");
-      if (!state.peers.includes(code)) state.peers.push(code);
-      state.activePeer = code;
-      if (!state.messages[code]) state.messages[code] = [];
-      saveState();
-      input.value = "";
-      renderPeers();
-      renderMessages();
-    });
-
-    // --- إرفاق وضغط الصور ---
-    let pendingImageDataUrl = null;
-    const imageInput = document.getElementById("image-input");
-    const attachBtn = document.getElementById("attach-btn");
-
-    attachBtn.addEventListener("click", () => imageInput.click());
-
-    imageInput.addEventListener("change", () => {
-      const file = imageInput.files && imageInput.files[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = () => {
-        const img = new Image();
-        img.onload = () => {
-          const maxSide = 800;
-          let { width, height } = img;
-          if (width > height && width > maxSide) {
-            height = Math.round((height * maxSide) / width);
-            width = maxSide;
-          } else if (height > maxSide) {
-            width = Math.round((width * maxSide) / height);
-            height = maxSide;
-          }
-          const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, width, height);
-          pendingImageDataUrl = canvas.toDataURL("image/jpeg", 0.72);
-          attachBtn.textContent = "صورة جاهزة ✓";
-        };
-        img.src = reader.result;
-      };
-      reader.readAsDataURL(file);
-    });
-
-    document.getElementById("composer").addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (!state.activePeer) return;
-
-      const msgInput = document.getElementById("msg-input");
-      const text = msgInput.value.trim();
-      if (!text && !pendingImageDataUrl) return;
-
-      if (!state.messages[state.activePeer]) state.messages[state.activePeer] = [];
-      state.messages[state.activePeer].push({
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        sender: state.cipherCode,
-        text,
-        image: pendingImageDataUrl,
-        createdAt: Date.now()
-      });
-
-      saveState();
-      msgInput.value = "";
-      imageInput.value = "";
-      pendingImageDataUrl = null;
-      attachBtn.textContent = "صورة";
-      renderMessages();
-    });
-
-    document.getElementById("reset-btn").addEventListener("click", () => {
-      localStorage.removeItem(STORAGE_KEY);
-      state = {
-        profile: null,
-        cipherCode: null,
-        peers: ["OZ-DEMO-0001"],
-        activePeer: "OZ-DEMO-0001",
-        messages: {}
-      };
-      showStep("register");
-    });
-
-    // تحديث عداد 12 ساعة والحذف التلقائي كل دقيقة
-    setInterval(() => {
-      if (!stepChat.classList.contains("hidden")) {
-        renderMessages();
-      }
-    }, 60000);
-  </script>
+// لوحة المسؤول
+function openAdmin(){ show($("admin-modal")); show($("admin-auth")); show($("admin-panel"),false); show($("admin-auth-err"),false); $("admin-pass").value=""; }
+const closeAdmin=async()=>{ show($("admin-modal"),false); await signOut(adminAuth); };
+$("admin-close-1").onclick=$("admin-close-2").onclick=closeAdmin;
+$("admin-login-btn").onclick=async()=>{
+  try {
+    await signInWithEmailAndPassword(adminAuth,ADMIN_EMAIL,$("admin-pass").value.trim());
+    const cfg=await getDoc(doc(adminDb,"config","main"));
+    const users=await getDocs(collection(adminDb,"profiles"));
+    $("new-dev-code").value=cfg.data()?.devCode||"";
+    $("admin-users").replaceChildren(...users.docs.map(d=>{const u=d.data(),e=document.createElement("div");e.textContent=`${u.code} — ${u.firstName} ${u.lastName} (${u.birthDate})`;return e;}));
+    show($("admin-auth"),false); show($("admin-panel")); show($("admin-save-msg"),false);
+  } catch(e) { show($("admin-auth-err")); }
+};
+$("save-dev-code-btn").onclick=async()=>{
+  const devCode=$("new-dev-code").value.trim(); if(!devCode) return;
+  try { await setDoc(doc(adminDb,"config","main"),{devCode}); fail("admin-save-msg","تم تحديث رمز المبرمج بنجاح."); }
+  catch(e) { fail("admin-save-msg","فشل الحفظ. راجع إعداد admins."); }
+};
+</script>
 </body>
 </html>
