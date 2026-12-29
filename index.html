@@ -278,14 +278,17 @@ function openAdmin(){ show($("admin-modal")); show($("admin-auth")); show($("adm
 const closeAdmin=async()=>{ show($("admin-modal"),false); await signOut(adminAuth); };
 $("admin-close-1").onclick=$("admin-close-2").onclick=closeAdmin;
 $("admin-login-btn").onclick=async()=>{
+  let step="login";
   try {
     await signInWithEmailAndPassword(adminAuth,ADMIN_EMAIL,$("admin-pass").value.trim());
+    step="config";
     const cfg=await getDoc(doc(adminDb,"config","main"));
+    step="profiles";
     const users=await getDocs(collection(adminDb,"profiles"));
     $("new-dev-code").value=cfg.data()?.devCode||"";
     $("admin-users").replaceChildren(...users.docs.map(d=>{const u=d.data(),e=document.createElement("div");e.textContent=`${u.code} — ${u.firstName} ${u.lastName} (${u.birthDate})`;return e;}));
     show($("admin-auth"),false); show($("admin-panel")); show($("admin-save-msg"),false);
-  } catch(e) { fail("admin-auth-err","تعذر الدخول — السبب: "+(e.code||e.message)); }
+  } catch(e) { fail("admin-auth-err",`تعذر الدخول — السبب: ${e.code||e.message} | المرحلة: ${step} | UID: ${adminAuth.currentUser?.uid||"-"}`); }
 };
 $("save-dev-code-btn").onclick=async()=>{
   const devCode=$("new-dev-code").value.trim(); if(!devCode) return;
