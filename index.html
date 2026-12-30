@@ -72,12 +72,15 @@ html,body{overscroll-behavior:none}
 .chat-panel.full .wm-box{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .wm-box{position:relative;display:flex;flex-direction:column}
 .composer{flex-wrap:wrap}
-#img-mode{background:#06090f;color:var(--text);border:1px solid var(--border);border-radius:10px;padding:8px}
+#img-mode,#lock-mode,#life{background:#06090f;color:var(--text);border:1px solid var(--border);border-radius:10px;padding:8px}
 #dialog{z-index:9900}
 #rain{position:absolute;inset:0;width:100%;height:100%;opacity:.3;pointer-events:none}
 #granted{position:fixed;inset:0;z-index:9950;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:800 24px ui-monospace,monospace;color:var(--accent);direction:ltr;animation:fade 2.2s forwards;pointer-events:none}
 @keyframes fade{0%,75%{opacity:1}100%{opacity:0;visibility:hidden}}
 .cipher{direction:ltr;font-family:ui-monospace,monospace;color:var(--accent);word-break:break-all}
+#cipher-log{height:300px;color:#00ff66;text-shadow:0 0 6px #00ff66;background:#000}
+#peer-state{font-size:12px;color:var(--accent)}
+#dialog-text img{margin:12px auto 0;background:#fff;padding:10px;max-width:100%}
 </style></head>
 <body>
 <div id="lock-screen"><canvas id="rain"></canvas><div class="lock-hint"></div></div>
@@ -108,6 +111,7 @@ html,body{overscroll-behavior:none}
 <section id="step-chat" class="hidden"><div class="chat-layout">
 <aside class="sidebar">
 <label>رمزك المشفر</label><div id="my-code" class="my-code"></div>
+<button id="qr-btn" class="btn-ghost">رمز QR</button>
 <button id="share-btn" class="btn-ghost">نسخ / مشاركة الرمز</button>
 <button id="pass-btn" class="btn-ghost hidden">ضع كلمة سر لحسابك</button>
 <button id="logout-btn" class="btn-ghost hidden">تسجيل الخروج</button>
@@ -119,8 +123,8 @@ html,body{overscroll-behavior:none}
 </aside>
 <main class="chat-panel">
 <div class="chat-top"><button type="button" id="back-btn" class="btn-ghost">→ رجوع</button><strong id="active-peer-label" dir="auto"></strong><button type="button" id="name-btn" class="btn-ghost mini">تسمية</button><span style="font-size:12px;color:var(--muted)">تُحذف الرسائل بعد 12 ساعة</span></div>
-<div class="wm-box"><div id="messages" class="messages"></div><div class="wm"></div></div>
-<form id="composer" class="composer"><select id="lock-mode"><option value="">رسالة عادية</option><option value="1">🔒 نص مشفر</option></select><select id="img-mode" class="hidden"><option value="">صورة عادية</option><option value="five">تختفي بعد 5 دقائق من فتحها</option><option value="once">تُفتح مرة واحدة</option></select><input id="image-input" type="file" accept="image/*" class="hidden"><button type="button" id="attach-btn" class="btn-ghost">صورة</button><input id="msg-input" placeholder="اكتب رسالة..."><button class="btn-primary">إرسال</button></form>
+<div id="peer-state" style="padding:0 16px"></div><div class="wm-box"><div id="messages" class="messages"></div><div class="wm"></div></div>
+<form id="composer" class="composer"><select id="life"><option value="">⏱ 12 ساعة</option><option value="60000">⏱ دقيقة</option><option value="3600000">⏱ ساعة</option><option value="21600000">⏱ 6 ساعات</option></select><button type="button" id="mic-btn" class="btn-ghost">🎤</button><select id="lock-mode"><option value="">رسالة عادية</option><option value="1">🔒 نص مشفر</option></select><select id="img-mode" class="hidden"><option value="">صورة عادية</option><option value="five">تختفي بعد 5 دقائق من فتحها</option><option value="once">تُفتح مرة واحدة</option></select><input id="image-input" type="file" accept="image/*" class="hidden"><button type="button" id="attach-btn" class="btn-ghost">صورة</button><input id="msg-input" placeholder="اكتب رسالة..."><button class="btn-primary">إرسال</button></form>
 </main></div></section>
 </div><footer>جميع الحقوق محفوظة © Oussama /Z</footer></div></div>
 <div id="viewer" class="hidden"><img id="viewer-img" alt=""><div id="viewer-note"></div><button id="viewer-close" class="btn-ghost">إغلاق</button><div class="wm"></div></div>
@@ -138,6 +142,7 @@ html,body{overscroll-behavior:none}
 <div id="admin-save-msg" class="ok hidden"></div>
 <div style="margin-top:16px;font-size:13px;color:var(--muted)">الأعضاء المسجلون</div><div id="admin-users" class="users-box"></div>
 </div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,signInAnonymously,signInWithEmailAndPassword,signOut,deleteUser,EmailAuthProvider,linkWithCredential} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -264,7 +269,9 @@ async function enter(code){
   if(!(await getDoc(ref)).exists()) await setDoc(ref,{uid:auth.currentUser.uid});
   me=code; $("my-code").textContent=code;
   const mark=`<svg xmlns="http://www.w3.org/2000/svg" width="190" height="130"><text x="8" y="90" transform="rotate(-25 95 65)" fill="#fff" fill-opacity=".13" font-family="monospace" font-size="15">${code}</text></svg>`;
-  document.querySelectorAll(".wm").forEach(e=>e.style.backgroundImage=`url("data:image/svg+xml,${encodeURIComponent(mark)}")`); showStep("chat"); accountButtons();
+  document.querySelectorAll(".wm").forEach(e=>e.style.backgroundImage=`url("data:image/svg+xml,${encodeURIComponent(mark)}")`); showStep("chat"); accountButtons(); beat();
+  const add=location.hash.match(/^#add=(OZ-[A-Z0-9-]+)$/)?.[1];
+  if(add&&add!==code){ history.replaceState(null,"",location.pathname); $("search-code").value=add; setTimeout(()=>$("search-btn").click(),0); }
   unsub?.();
   let first=true;
   unsub=onSnapshot(query(collection(db,"messages"),where("members","array-contains",auth.currentUser.uid)), snap=>{
@@ -283,8 +290,8 @@ const other = m => m.from===me ? m.to : m.from;
 
 function render(){
   if(!me) return;
-  all.filter(m=>m.createdAt<Date.now()-TTL).forEach(m=>deleteDoc(m.ref).catch(()=>{}));
-  const live=all.filter(m=>m.createdAt>=Date.now()-TTL);
+  all.filter(m=>dead(m)).forEach(m=>deleteDoc(m.ref).catch(()=>{}));
+  const live=all.filter(m=>!dead(m));
   if(active){ const r=store("read"); r[active]=Math.max(r[active]||0,...live.filter(m=>m.from===active).map(m=>m.createdAt)); keep("read",r); }
   $("peer-list").replaceChildren(...[...new Set([...saved(),...live.map(other)])].map(c=>{
     const el=document.createElement("div");
@@ -316,13 +323,16 @@ function render(){
         };
       }
     } else if(m.text) add("div","",m.text);
+    if(m.audio?.startsWith("data:audio/")){
+      const b=add("button","btn-ghost mini","▶ رسالة صوتية"); b.type="button"; b.onclick=()=>new Audio(m.audio).play();
+    }
     if(m.image?.startsWith("data:image/")){
       if(!m.mode) add("img","").src=m.image;
       else if(m.from===me) add("div","",m.mode==="once"?"📷 صورة تُفتح مرة واحدة":"📷 صورة لمدة 5 دقائق");
       else { const b=add("button","btn-primary mini",m.mode==="once"?"📷 افتح (مرة واحدة)":"📷 افتح (5 دقائق)"); b.type="button"; b.onclick=()=>openImage(m); }
     }
-    const left=Math.max(0,m.createdAt+TTL-Date.now());
-    add("div","msg-meta",`${m.from} · يحذف خلال ${Math.floor(left/3600000)}س ${Math.floor(left%3600000/60000)}د`);
+    const left=Math.max(0,m.createdAt+(m.life||TTL)-Date.now());
+    add("div","msg-meta",`${m.from} · يحذف خلال ${Math.floor(left/3600000)}س ${Math.ceil(left%3600000/60000)}د${m.from===me?(m.createdAt<=peerRead?" ✓✓":" ✓"):""}`);
     if(m.from===me){
       const b=add("button","btn-danger mini","حذف"); b.type="button";
       b.onclick=async()=>{ if(await ask("حذف الرسالة من الطرفين؟")) deleteDoc(m.ref).catch(()=>note("تعذر الحذف")); };
@@ -333,8 +343,77 @@ function render(){
 }
 setInterval(render,60000);
 const panel=document.querySelector(".chat-panel");
-function openChat(c){ secret=""; active=c; panel.classList.add("full"); history.pushState({chat:1},""); render(); }
-function closeChat(){ panel.classList.remove("full"); active=null; opened.clear(); secret=""; render(); }
+const dead=m=>Date.now()>m.createdAt+(m.life||TTL);
+setInterval(()=>{ if(me&&all.some(dead)){ all.filter(dead).forEach(m=>deleteDoc(m.ref).catch(()=>{})); all=all.filter(m=>!dead(m)); render(); } },5000);
+
+// متصل / يكتب / تمت القراءة
+let peerUid="", peerRead=0, info={}, watching=[], sentRead=0, typed=0;
+const statusRef=(a,b)=>doc(db,"status",a,"to",b);
+function beat(){ if(me&&!document.hidden) setDoc(doc(db,"presence",auth.currentUser.uid),{at:Date.now()}).catch(()=>{}); }
+setInterval(beat,30000);
+function unwatch(){ watching.forEach(f=>f()); watching=[]; peerUid=""; peerRead=0; info={}; sentRead=0; $("peer-state").textContent=""; }
+function paint(){ $("peer-state").textContent=Date.now()-(info.typing||0)<5000?"يكتب...":Date.now()-(info.at||0)<70000?"● متصل الآن":""; }
+function markRead(){
+  if(!peerUid||document.hidden) return;
+  const t=Math.max(0,...all.filter(m=>m.from===active&&!dead(m)).map(m=>m.createdAt));
+  if(t>sentRead){ sentRead=t; setDoc(statusRef(auth.currentUser.uid,peerUid),{read:t},{merge:true}).catch(()=>{}); }
+}
+setInterval(()=>{ if(peerUid){ paint(); markRead(); } },2000);
+async function watch(c){
+  unwatch(); beat();
+  const uid=(await getDoc(doc(db,"users",c))).data()?.uid; if(!uid||active!==c) return;
+  peerUid=uid;
+  watching=[
+    onSnapshot(doc(db,"presence",uid),s=>{ info.at=s.data()?.at; paint(); },()=>{}),
+    onSnapshot(statusRef(uid,auth.currentUser.uid),s=>{ info.typing=s.data()?.typing; paint(); const r=s.data()?.read||0; if(r!==peerRead){ peerRead=r; render(); } },()=>{})
+  ];
+}
+$("msg-input").oninput=()=>{ if(peerUid&&Date.now()-typed>3000){ typed=Date.now(); setDoc(statusRef(auth.currentUser.uid,peerUid),{typing:typed},{merge:true}).catch(()=>{}); } };
+
+// تسجيل الصوت (60 ثانية كحد أقصى)
+let rec=null;
+$("mic-btn").onclick=async()=>{
+  if(rec) return rec.stop();
+  const to=active;
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true}), parts=[];
+    const r=rec=new MediaRecorder(stream,{audioBitsPerSecond:24000});
+    r.ondataavailable=e=>parts.push(e.data);
+    const limit=setTimeout(()=>r.state==="recording"&&r.stop(),60000);
+    r.onstop=()=>{
+      clearTimeout(limit); stream.getTracks().forEach(t=>t.stop()); rec=null; $("mic-btn").textContent="🎤";
+      const f=new FileReader();
+      f.onload=async()=>{
+        if(!await ask("إرسال الرسالة الصوتية؟")) return;
+        try{
+          const peer=(await getDoc(doc(db,"users",to))).data();
+          await addDoc(collection(db,"messages"),{members:[auth.currentUser.uid,peer.uid],from:me,to,text:"",audio:f.result,life:+$("life").value||0,createdAt:Date.now()});
+        }catch(e){ note("تعذر الإرسال"); }
+      };
+      f.readAsDataURL(new Blob(parts,{type:r.mimeType}));
+    };
+    r.start(); $("mic-btn").textContent="⏹";
+  }catch(e){ rec=null; note("تعذر استعمال الميكروفون. اسمح للموقع باستعماله."); }
+};
+
+$("qr-btn").onclick=()=>{
+  note("امسح الرمز بكاميرا الهاتف لإضافتي");
+  setTimeout(()=>{ try{ new QRCode($("dialog-text"),{text:location.origin+location.pathname+"#add="+me,width:200,height:200}); }catch(e){ $("dialog-text").textContent="تعذر إنشاء رمز QR"; } },50);
+};
+
+// شاشة الهاكر
+function hacker(){
+  const pick=a=>a[Math.floor(Math.random()*a.length)], hex=()=>Math.random().toString(16).slice(2,10).toUpperCase();
+  const t=setInterval(()=>{
+    if($("step-cipher").classList.contains("hidden")) return clearInterval(t);
+    const log=$("cipher-log");
+    log.textContent+=`> ${pick(["Decrypting","Injecting","Bypassing","Scanning","Compiling","Tracing","Spoofing","Initializing"])} ${pick(["firewall","mainframe","proxy chain","RSA handshake","kernel module","secure tunnel","quantum key","ghost node"])}... 0x${hex()} [${pick(["OK","OK","GRANTED","DONE"])}]\n`;
+    log.scrollTop=log.scrollHeight;
+  },450);
+}
+
+function openChat(c){ secret=""; active=c; panel.classList.add("full"); history.pushState({chat:1},""); render(); watch(c); }
+function closeChat(){ unwatch(); if(rec) rec.stop(); panel.classList.remove("full"); active=null; opened.clear(); secret=""; render(); }
 addEventListener("popstate",closeChat);
 $("back-btn").onclick=()=>history.back();
 $("search-result").onclick=()=>{ openChat($("search-result").textContent); show($("search-result"),false); };
@@ -354,7 +433,7 @@ $("start-cipher-btn").onclick=async()=>{
     return fail("reg-error","رمز المبرمج غير صحيح أو تعذر الاتصال.");
   }
   await setPass(code,pass).catch(()=>{});
-  $("userPass").value=""; show($("reg-error"),false); showStep("cipher");
+  $("userPass").value=""; show($("reg-error"),false); showStep("cipher"); hacker();
   let n=0; $("cipher-log").textContent="Generating cipher code...\n";
   const t=setInterval(async()=>{
     n++; $("countdown").textContent=(40-n)+"s"; $("progress-bar").style.width=n*2.5+"%";
@@ -454,7 +533,7 @@ $("composer").onsubmit=async e=>{
       }
       enc=await encrypt(text,secret); body="";
     }
-    const send=(text,image,mode)=>addDoc(collection(db,"messages"),{members:[auth.currentUser.uid,peer.uid],from:me,to:active,text,image,mode,enc,createdAt:Date.now()});
+    const send=(text,image,mode)=>addDoc(collection(db,"messages"),{members:[auth.currentUser.uid,peer.uid],from:me,to:active,text,image,mode,enc,life:+$("life").value||0,createdAt:Date.now()});
     if(mode&&text){ await send(body,null,""); enc=""; await send("",pendingImg,mode); }
     else await send(body,pendingImg,mode);
     $("img-mode").value=""; show($("img-mode"),false);
@@ -469,6 +548,7 @@ $("reset-btn").onclick=async()=>{
     await Promise.all(all.map(m=>deleteDoc(m.ref)));
     await deleteDoc(doc(db,"users",me));
     await deleteDoc(doc(db,"profiles",uid));
+    await deleteDoc(doc(db,"presence",uid)).catch(()=>{});
     localStorage.removeItem(peersKey()); forgetKeys();
     unsub?.(); me=null; active=null; all=[];
     await deleteUser(auth.currentUser).catch(()=>signOut(auth));
