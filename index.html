@@ -188,6 +188,35 @@ function granted(){
 const glyphs="#$%&@*<>?/01アイウエオZ";
 const scramble=n=>Array.from({length:n},()=>glyphs[Math.floor(Math.random()*glyphs.length)]).join("");
 const opened=new Map(); let secret="";
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+// true فقط إذا تحقق الهاتف من البصمة أو الوجه أو قفل الشاشة
+async function verifyUser(){
+  try{
+    const id=store("cred").id;
+    if(id){
+      await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:"public-key",id:unb64(id)}],userVerification:"required",timeout:60000}});
+    } else {
+      const c=await navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:"Oussama /Z"},user:{id:rnd(16),name:me,displayName:me},
+        pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required"},timeout:60000}});
+      keep("cred",{id:b64(new Uint8Array(c.rawId))});
+    }
+    return true;
+  }catch(e){ return false; }
+}
+const forgetKeys=()=>{ localStorage.removeItem("oz_fp_"+me); localStorage.removeItem("oz_cred_"+me); };
+async function unlock(data){
+  const peer=active, saved=store("fp")[peer];
+  if(saved && await verifyUser()){
+    try{ return await decrypt(data,saved); }catch(e){}
+  }
+  const pass=await askText("أدخل كلمة السر المتفق عليها لهذه الرسالة","","password"); if(pass===null) return null;
+  let text; try{ text=await decrypt(data,pass); }catch(e){ await note("كلمة السر غير صحيحة."); return null; }
+  if(window.PublicKeyCredential && pass!==saved && await ask("تفعيل البصمة أو الوجه لهذه المحادثة؟ ستُحفظ كلمة السر على هذا الهاتف.")){
+    if(await verifyUser()){ const f=store("fp"); f[peer]=pass; keep("fp",f); }
+    else await note("لم يتم تفعيل البصمة. تأكد من وجود قفل شاشة في هاتفك.");
+  }
+  return text;
+}
 const b64=u=>btoa(String.fromCharCode(...u)), unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function keyFrom(pass,salt){
   const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass),"PBKDF2",false,["deriveKey"]);
@@ -279,8 +308,9 @@ function render(){
         const s=add("div","cipher","🔒 "+m.enc.split(".")[2].slice(0,40));
         const b=add("button","btn-primary mini","إظهار"); b.type="button";
         b.onclick=async()=>{
-          const pass=await askText("أدخل كلمة السر المتفق عليها لهذه الرسالة","","password"); if(pass===null) return;
-          let text; try { text=await decrypt(m.enc,pass); } catch(e) { return note("كلمة السر غير صحيحة."); }
+          b.disabled=true;
+          const text=await unlock(m.enc); b.disabled=false;
+          if(text===null) return;
           opened.set(m.ref.id,text);
           if(s.isConnected){ b.remove(); reveal(s,text); } else render();
         };
@@ -341,7 +371,7 @@ $("pass-btn").onclick=async()=>{
   try { await setPass(me,p); accountButtons(); note("تم. احفظ رمزك وكلمة السر لتدخل من أي هاتف."); }
   catch(e) { note("تعذر: "+(e.code||e.message)); }
 };
-$("logout-btn").onclick=async()=>{ unsub?.(); me=null; active=null; all=[]; await signOut(auth); await initApp(); };
+$("logout-btn").onclick=async()=>{ forgetKeys(); unsub?.(); me=null; active=null; all=[]; await signOut(auth); await initApp(); };
 $("login-btn").onclick=async()=>{
   try {
     await signInWithEmailAndPassword(auth,mail($("login-code").value.trim()),$("login-pass").value);
@@ -439,7 +469,7 @@ $("reset-btn").onclick=async()=>{
     await Promise.all(all.map(m=>deleteDoc(m.ref)));
     await deleteDoc(doc(db,"users",me));
     await deleteDoc(doc(db,"profiles",uid));
-    localStorage.removeItem(peersKey());
+    localStorage.removeItem(peersKey()); forgetKeys();
     unsub?.(); me=null; active=null; all=[];
     await deleteUser(auth.currentUser).catch(()=>signOut(auth));
     await initApp();
