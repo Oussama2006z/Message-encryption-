@@ -73,12 +73,17 @@ html,body{overscroll-behavior:none}
 .wm-box{position:relative;display:flex;flex-direction:column}
 .composer{flex-wrap:wrap}
 #img-mode{background:#06090f;color:var(--text);border:1px solid var(--border);border-radius:10px;padding:8px}
+#dialog{z-index:9900}
+#rain{position:absolute;inset:0;width:100%;height:100%;opacity:.3;pointer-events:none}
+#granted{position:fixed;inset:0;z-index:9950;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:800 24px ui-monospace,monospace;color:var(--accent);direction:ltr;animation:fade 2.2s forwards;pointer-events:none}
+@keyframes fade{0%,75%{opacity:1}100%{opacity:0;visibility:hidden}}
+.cipher{direction:ltr;font-family:ui-monospace,monospace;color:var(--accent);word-break:break-all}
 </style></head>
 <body>
-<div id="lock-screen"><div class="lock-hint"></div></div>
+<div id="lock-screen"><canvas id="rain"></canvas><div class="lock-hint"></div></div>
 <canvas id="gesture-canvas"></canvas>
 <div id="app"><div class="container"><div class="card">
-<div class="header"><div class="brand"><span class="dot"></span>Oussama /Z Cipher Net</div>
+<div class="header"><div class="brand"><svg width="34" height="34" viewBox="0 0 512 512"><circle cx="256" cy="256" r="220" fill="none" stroke="#00f59b" stroke-width="40"/><path d="M160 170H352L160 342H352" fill="none" stroke="#00b8ff" stroke-width="48"/></svg>Oussama /Z Cipher Net</div>
 <div><span id="sync-badge" class="badge">SYNC: ...</span> <span class="badge">AUTO-DELETE: 12H</span> <button type="button" id="site-btn" class="btn-ghost mini">مشاركة الموقع</button></div></div>
 <section id="step-register">
 <h2 style="margin-bottom:14px;font-size:18px">تسجيل الهوية المشفرة</h2>
@@ -115,10 +120,13 @@ html,body{overscroll-behavior:none}
 <main class="chat-panel">
 <div class="chat-top"><button type="button" id="back-btn" class="btn-ghost">→ رجوع</button><strong id="active-peer-label" dir="auto"></strong><button type="button" id="name-btn" class="btn-ghost mini">تسمية</button><span style="font-size:12px;color:var(--muted)">تُحذف الرسائل بعد 12 ساعة</span></div>
 <div class="wm-box"><div id="messages" class="messages"></div><div class="wm"></div></div>
-<form id="composer" class="composer"><select id="img-mode" class="hidden"><option value="">صورة عادية</option><option value="five">تختفي بعد 5 دقائق من فتحها</option><option value="once">تُفتح مرة واحدة</option></select><input id="image-input" type="file" accept="image/*" class="hidden"><button type="button" id="attach-btn" class="btn-ghost">صورة</button><input id="msg-input" placeholder="اكتب رسالة..."><button class="btn-primary">إرسال</button></form>
+<form id="composer" class="composer"><select id="lock-mode"><option value="">رسالة عادية</option><option value="1">🔒 نص مشفر</option></select><select id="img-mode" class="hidden"><option value="">صورة عادية</option><option value="five">تختفي بعد 5 دقائق من فتحها</option><option value="once">تُفتح مرة واحدة</option></select><input id="image-input" type="file" accept="image/*" class="hidden"><button type="button" id="attach-btn" class="btn-ghost">صورة</button><input id="msg-input" placeholder="اكتب رسالة..."><button class="btn-primary">إرسال</button></form>
 </main></div></section>
 </div><footer>جميع الحقوق محفوظة © Oussama /Z</footer></div></div>
 <div id="viewer" class="hidden"><img id="viewer-img" alt=""><div id="viewer-note"></div><button id="viewer-close" class="btn-ghost">إغلاق</button><div class="wm"></div></div>
+<div id="dialog" class="modal-backdrop hidden"><div class="modal">
+<p id="dialog-text" style="margin-bottom:12px"></p><input id="dialog-input" class="hidden" style="margin-bottom:12px">
+<button id="dialog-ok" class="btn-primary">حسناً</button> <button id="dialog-no" class="btn-ghost">إلغاء</button></div></div>
 <div id="admin-modal" class="modal-backdrop hidden"><div class="modal">
 <div id="admin-auth"><h3 style="margin-bottom:12px">لوحة المسؤول — كلمة المرور</h3>
 <div class="field"><input id="admin-pass" type="password" placeholder="أدخل كلمة المرور"></div>
@@ -150,6 +158,65 @@ try {
   $("sync-badge").textContent="SYNC: LIVE";
 } catch(e) { $("sync-badge").textContent="SYNC: OFF"; }
 
+let queue=Promise.resolve();
+function dialog(text,{input=false,value="",type="text",cancel=false}={}){
+  const run=()=>new Promise(done=>{
+    const i=$("dialog-input"); $("dialog-text").textContent=text;
+    i.value=value; i.type=type; show(i,input); show($("dialog-no"),cancel); show($("dialog"));
+    const end=v=>{ show($("dialog"),false); i.value=""; done(v); };
+    $("dialog-ok").onclick=()=>end(input?i.value:true);
+    $("dialog-no").onclick=()=>end(null);
+  });
+  return queue=queue.then(run);
+}
+const note=t=>dialog(t);
+const ask=t=>dialog(t,{cancel:true});
+const askText=(t,value="",type="text")=>dialog(t,{input:true,value,type,cancel:true});
+
+// صوت واهتزاز
+let audio;
+function buzz(){
+  navigator.vibrate?.(120);
+  try{ audio=audio||new AudioContext(); const o=audio.createOscillator(),v=audio.createGain();
+    o.frequency.value=880; v.gain.value=.05; o.connect(v); v.connect(audio.destination); o.start(); o.stop(audio.currentTime+.12); }catch(e){}
+}
+function granted(){
+  const d=document.createElement("div"); d.id="granted";
+  for(const t of ["ACCESS GRANTED","Oussama /Z"]){ const e=document.createElement("div"); e.textContent=t; d.appendChild(e); }
+  document.body.appendChild(d); setTimeout(()=>d.remove(),2300); buzz();
+}
+const glyphs="#$%&@*<>?/01アイウエオZ";
+const scramble=n=>Array.from({length:n},()=>glyphs[Math.floor(Math.random()*glyphs.length)]).join("");
+const opened=new Map(); let secret="";
+const b64=u=>btoa(String.fromCharCode(...u)), unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function keyFrom(pass,salt){
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function encrypt(text,pass){
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+  const c=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},await keyFrom(pass,salt),new TextEncoder().encode(text)));
+  return b64(salt)+"."+b64(iv)+"."+b64(c);
+}
+async function decrypt(data,pass){
+  const [salt,iv,c]=data.split(".").map(unb64);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv},await keyFrom(pass,salt),c));
+}
+function reveal(el,text){
+  let i=0; const t=setInterval(()=>{ i+=Math.max(1,Math.ceil(text.length/25)); el.textContent=text.slice(0,i)+scramble(Math.max(0,Math.min(12,text.length-i))); if(i>=text.length){ el.textContent=text; clearInterval(t); } },45);
+}
+
+// مطر الرموز
+const rain=$("rain"), rc=rain.getContext("2d");
+rain.width=innerWidth; rain.height=innerHeight;
+const drops=Array.from({length:Math.ceil(innerWidth/18)},()=>Math.random()*-40);
+const raining=setInterval(()=>{
+  if($("lock-screen").style.display==="none") return clearInterval(raining);
+  rc.fillStyle="rgba(0,0,0,.12)"; rc.fillRect(0,0,rain.width,rain.height);
+  rc.fillStyle="#00f59b"; rc.font="15px monospace";
+  drops.forEach((y,i)=>{ rc.fillText(scramble(1),i*18,y*18); drops[i]=y*18>rain.height&&Math.random()>.97?0:y+1; });
+},70);
+
 function showStep(s){ for(const n of ["register","cipher","chat"]) show($("step-"+n),n===s); }
 
 async function initApp(){
@@ -170,7 +237,10 @@ async function enter(code){
   const mark=`<svg xmlns="http://www.w3.org/2000/svg" width="190" height="130"><text x="8" y="90" transform="rotate(-25 95 65)" fill="#fff" fill-opacity=".13" font-family="monospace" font-size="15">${code}</text></svg>`;
   document.querySelectorAll(".wm").forEach(e=>e.style.backgroundImage=`url("data:image/svg+xml,${encodeURIComponent(mark)}")`); showStep("chat"); accountButtons();
   unsub?.();
+  let first=true;
   unsub=onSnapshot(query(collection(db,"messages"),where("members","array-contains",auth.currentUser.uid)), snap=>{
+    if(!first&&snap.docChanges().some(c=>c.type==="added"&&c.doc.data().from!==me)) buzz();
+    first=false;
     all=snap.docs.map(d=>({...d.data(),ref:d.ref})).sort((a,b)=>a.createdAt-b.createdAt);
     render();
   });
@@ -203,7 +273,19 @@ function render(){
   box.replaceChildren(...live.filter(m=>other(m)===active).map(m=>{
     const item=document.createElement("div"); item.className="msg"+(m.from===me?" mine":"");
     const add=(tag,cls,t)=>{const e=document.createElement(tag);e.className=cls;e.textContent=t||"";item.appendChild(e);return e;};
-    if(m.text) add("div","",m.text);
+    if(m.enc){
+      if(opened.has(m.ref.id)) add("div","",opened.get(m.ref.id));
+      else {
+        const s=add("div","cipher","🔒 "+m.enc.split(".")[2].slice(0,40));
+        const b=add("button","btn-primary mini","إظهار"); b.type="button";
+        b.onclick=async()=>{
+          const pass=await askText("أدخل كلمة السر المتفق عليها لهذه الرسالة","","password"); if(pass===null) return;
+          let text; try { text=await decrypt(m.enc,pass); } catch(e) { return note("كلمة السر غير صحيحة."); }
+          opened.set(m.ref.id,text);
+          if(s.isConnected){ b.remove(); reveal(s,text); } else render();
+        };
+      }
+    } else if(m.text) add("div","",m.text);
     if(m.image?.startsWith("data:image/")){
       if(!m.mode) add("img","").src=m.image;
       else if(m.from===me) add("div","",m.mode==="once"?"📷 صورة تُفتح مرة واحدة":"📷 صورة لمدة 5 دقائق");
@@ -213,7 +295,7 @@ function render(){
     add("div","msg-meta",`${m.from} · يحذف خلال ${Math.floor(left/3600000)}س ${Math.floor(left%3600000/60000)}د`);
     if(m.from===me){
       const b=add("button","btn-danger mini","حذف"); b.type="button";
-      b.onclick=()=>{ if(confirm("حذف الرسالة من الطرفين؟")) deleteDoc(m.ref).catch(()=>alert("تعذر الحذف")); };
+      b.onclick=async()=>{ if(await ask("حذف الرسالة من الطرفين؟")) deleteDoc(m.ref).catch(()=>note("تعذر الحذف")); };
     }
     return item;
   }));
@@ -221,8 +303,8 @@ function render(){
 }
 setInterval(render,60000);
 const panel=document.querySelector(".chat-panel");
-function openChat(c){ active=c; panel.classList.add("full"); history.pushState({chat:1},""); render(); }
-function closeChat(){ panel.classList.remove("full"); active=null; render(); }
+function openChat(c){ secret=""; active=c; panel.classList.add("full"); history.pushState({chat:1},""); render(); }
+function closeChat(){ panel.classList.remove("full"); active=null; opened.clear(); secret=""; render(); }
 addEventListener("popstate",closeChat);
 $("back-btn").onclick=()=>history.back();
 $("search-result").onclick=()=>{ openChat($("search-result").textContent); show($("search-result"),false); };
@@ -255,9 +337,9 @@ const mail = c => c.toLowerCase()+"@oz.net";
 const setPass = (code,pass) => linkWithCredential(auth.currentUser,EmailAuthProvider.credential(mail(code),pass));
 function accountButtons(){ const a=auth.currentUser.isAnonymous; show($("pass-btn"),a); show($("logout-btn"),!a); }
 $("pass-btn").onclick=async()=>{
-  const p=prompt("اكتب كلمة سر من 6 خانات على الأقل"); if(!p) return;
-  try { await setPass(me,p); accountButtons(); alert("تم. احفظ رمزك وكلمة السر لتدخل من أي هاتف."); }
-  catch(e) { alert("تعذر: "+(e.code||e.message)); }
+  const p=await askText("اكتب كلمة سر من 6 خانات على الأقل","","password"); if(!p) return;
+  try { await setPass(me,p); accountButtons(); note("تم. احفظ رمزك وكلمة السر لتدخل من أي هاتف."); }
+  catch(e) { note("تعذر: "+(e.code||e.message)); }
 };
 $("logout-btn").onclick=async()=>{ unsub?.(); me=null; active=null; all=[]; await signOut(auth); await initApp(); };
 $("login-btn").onclick=async()=>{
@@ -267,10 +349,10 @@ $("login-btn").onclick=async()=>{
   } catch(e) { fail("login-error","الرمز أو كلمة السر غير صحيحة، أو لا يوجد اتصال."); }
 };
 $("share-btn").onclick=async()=>{
-  try { if(navigator.share) await navigator.share({text:me}); else { await navigator.clipboard.writeText(me); alert("تم النسخ"); } } catch(e) {}
+  try { if(navigator.share) await navigator.share({text:me}); else { await navigator.clipboard.writeText(me); note("تم النسخ"); } } catch(e) {}
 };
-$("name-btn").onclick=()=>{
-  const n=store("names"), v=prompt("اسم جهة الاتصال",n[active]||""); if(v===null) return;
+$("name-btn").onclick=async()=>{
+  const n=store("names"), v=await askText("اسم جهة الاتصال",n[active]||""); if(v===null) return;
   n[active]=v.trim(); keep("names",n); render();
 };
 
@@ -279,7 +361,7 @@ let shown=null;
 function closeImage(){ shown=null; $("viewer-img").removeAttribute("src"); show($("viewer"),false); }
 async function openImage(m){
   if(m.mode==="once"){
-    try { await deleteDoc(m.ref); } catch(e) { return alert("تعذر فتح الصورة"); }
+    try { await deleteDoc(m.ref); } catch(e) { return note("تعذر فتح الصورة"); }
   } else {
     const o=store("opened"); o[m.ref.id]=o[m.ref.id]||Date.now(); keep("opened",o);
     if(Date.now()-o[m.ref.id]>=300000) return expire();
@@ -298,7 +380,7 @@ $("viewer-close").onclick=closeImage;
 document.addEventListener("visibilitychange",()=>{ document.body.classList.toggle("away",document.hidden); if(document.hidden) closeImage(); });
 $("site-btn").onclick=async()=>{
   const url=location.origin+location.pathname;
-  try { if(navigator.share) await navigator.share({title:document.title,url}); else { await navigator.clipboard.writeText(url); alert("تم نسخ الرابط"); } } catch(e) {}
+  try { if(navigator.share) await navigator.share({title:document.title,url}); else { await navigator.clipboard.writeText(url); note("تم نسخ الرابط"); } } catch(e) {}
 };
 
 $("search-btn").onclick=async()=>{
@@ -332,16 +414,26 @@ $("composer").onsubmit=async e=>{
   try {
     const peer=(await getDoc(doc(db,"users",active))).data();
     const mode=pendingImg?$("img-mode").value:"";
-    const send=(text,image,mode)=>addDoc(collection(db,"messages"),{members:[auth.currentUser.uid,peer.uid],from:me,to:active,text,image,mode,createdAt:Date.now()});
-    if(mode&&text){ await send(text,null,""); await send("",pendingImg,mode); }
-    else await send(text,pendingImg,mode);
+    let body=text, enc="";
+    if($("lock-mode").value&&text){
+      if(!secret){
+        const p=await askText("كلمة سر للتشفير (8 خانات على الأقل). اتفق عليها مع الطرف الآخر خارج الموقع.","","password");
+        if(p===null) return;
+        if(p.length<8) return note("كلمة السر قصيرة.");
+        secret=p;
+      }
+      enc=await encrypt(text,secret); body="";
+    }
+    const send=(text,image,mode)=>addDoc(collection(db,"messages"),{members:[auth.currentUser.uid,peer.uid],from:me,to:active,text,image,mode,enc,createdAt:Date.now()});
+    if(mode&&text){ await send(body,null,""); enc=""; await send("",pendingImg,mode); }
+    else await send(body,pendingImg,mode);
     $("img-mode").value=""; show($("img-mode"),false);
     $("msg-input").value=""; $("image-input").value=""; pendingImg=null; $("attach-btn").textContent="صورة";
-  } catch(e) { alert("تعذر الإرسال"); }
+  } catch(e) { note("تعذر الإرسال"); }
 };
 
 $("reset-btn").onclick=async()=>{
-  if(!confirm("سيُحذف حسابك ورسائلك نهائياً. متابعة؟")) return;
+  if(!await ask("سيُحذف حسابك ورسائلك نهائياً. متابعة؟")) return;
   try {
     const uid=auth.currentUser.uid;
     await Promise.all(all.map(m=>deleteDoc(m.ref)));
@@ -351,7 +443,7 @@ $("reset-btn").onclick=async()=>{
     unsub?.(); me=null; active=null; all=[];
     await deleteUser(auth.currentUser).catch(()=>signOut(auth));
     await initApp();
-  } catch(e) { alert("تعذر حذف الحساب: "+(e.code||e.message)); }
+  } catch(e) { note("تعذر حذف الحساب: "+(e.code||e.message)); }
 };
 
 // رسم الرقم 4 لفتح الموقع، وحرف Z للوحة المسؤول
@@ -383,7 +475,7 @@ cv.style.zIndex=10000;
 let strokes=[], cur=null, timer;
 const locked=()=>$("lock-screen").style.display!=="none";
 function start(p,target){
-  if(target.closest("#admin-modal,#viewer,input,select,button,.chat-panel.full")) return;
+  if(target.closest("#dialog,#admin-modal,#viewer,input,select,button,.chat-panel.full")) return;
   clearTimeout(timer); cur=[[p.clientX,p.clientY]]; strokes.push(cur);
 }
 function move(p){
@@ -397,7 +489,7 @@ function end(){
   timer=setTimeout(()=>{
     const s=strokes; strokes=[]; g.clearRect(0,0,cv.width,cv.height);
     if(locked()){
-      if(matches(s,"four")){ $("lock-screen").style.display="none"; $("app").style.display="block"; initApp(); }
+      if(matches(s,"four")){ $("lock-screen").style.display="none"; $("app").style.display="block"; granted(); initApp(); }
     } else if(matches(s,"zed")) openAdmin();
   },900);
 }
@@ -432,7 +524,7 @@ $("admin-login-btn").onclick=async()=>{
       b.onclick=async()=>{
         const ref=doc(adminDb,"banned",d.id);
         try { if(banned.has(d.id)){ await deleteDoc(ref); banned.delete(d.id); } else { await setDoc(ref,{code:u.code}); banned.add(d.id); } label(); }
-        catch(err) { alert("تعذر: "+err.code); }
+        catch(err) { note("تعذر: "+err.code); }
       };
       label(); e.appendChild(b); return e;
     }));
