@@ -65,13 +65,21 @@ html,body{overscroll-behavior:none}
 .badge-new{display:inline-block;background:var(--danger);border-radius:99px;min-width:24px;padding:0 7px;margin-left:8px;font-size:14px}
 .mini{padding:4px 10px;font-size:12px;margin-top:6px}
 .peer-name{direction:rtl;font:600 15px system-ui;color:var(--accent)}
+.away .chat-panel,.away #viewer{visibility:hidden}
+#viewer{position:fixed;inset:0;z-index:9100;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
+#viewer img{max-width:100%;max-height:80%;-webkit-user-select:none;pointer-events:none}
+.wm{position:absolute;inset:0;pointer-events:none}
+.chat-panel.full .wm-box{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.wm-box{position:relative;display:flex;flex-direction:column}
+.composer{flex-wrap:wrap}
+#img-mode{background:#06090f;color:var(--text);border:1px solid var(--border);border-radius:10px;padding:8px}
 </style></head>
 <body>
 <div id="lock-screen"><div class="lock-hint"></div></div>
 <canvas id="gesture-canvas"></canvas>
 <div id="app"><div class="container"><div class="card">
 <div class="header"><div class="brand"><span class="dot"></span>Oussama /Z Cipher Net</div>
-<div><span id="sync-badge" class="badge">SYNC: ...</span> <span class="badge">AUTO-DELETE: 12H</span></div></div>
+<div><span id="sync-badge" class="badge">SYNC: ...</span> <span class="badge">AUTO-DELETE: 12H</span> <button type="button" id="site-btn" class="btn-ghost mini">مشاركة الموقع</button></div></div>
 <section id="step-register">
 <h2 style="margin-bottom:14px;font-size:18px">تسجيل الهوية المشفرة</h2>
 <div class="grid-2">
@@ -106,10 +114,11 @@ html,body{overscroll-behavior:none}
 </aside>
 <main class="chat-panel">
 <div class="chat-top"><button type="button" id="back-btn" class="btn-ghost">→ رجوع</button><strong id="active-peer-label" dir="auto"></strong><button type="button" id="name-btn" class="btn-ghost mini">تسمية</button><span style="font-size:12px;color:var(--muted)">تُحذف الرسائل بعد 12 ساعة</span></div>
-<div id="messages" class="messages"></div>
-<form id="composer" class="composer"><input id="image-input" type="file" accept="image/*" class="hidden"><button type="button" id="attach-btn" class="btn-ghost">صورة</button><input id="msg-input" placeholder="اكتب رسالة..."><button class="btn-primary">إرسال</button></form>
+<div class="wm-box"><div id="messages" class="messages"></div><div class="wm"></div></div>
+<form id="composer" class="composer"><select id="img-mode" class="hidden"><option value="">صورة عادية</option><option value="five">تختفي بعد 5 دقائق من فتحها</option><option value="once">تُفتح مرة واحدة</option></select><input id="image-input" type="file" accept="image/*" class="hidden"><button type="button" id="attach-btn" class="btn-ghost">صورة</button><input id="msg-input" placeholder="اكتب رسالة..."><button class="btn-primary">إرسال</button></form>
 </main></div></section>
 </div><footer>جميع الحقوق محفوظة © Oussama /Z</footer></div></div>
+<div id="viewer" class="hidden"><img id="viewer-img" alt=""><div id="viewer-note"></div><button id="viewer-close" class="btn-ghost">إغلاق</button><div class="wm"></div></div>
 <div id="admin-modal" class="modal-backdrop hidden"><div class="modal">
 <div id="admin-auth"><h3 style="margin-bottom:12px">لوحة المسؤول — كلمة المرور</h3>
 <div class="field"><input id="admin-pass" type="password" placeholder="أدخل كلمة المرور"></div>
@@ -157,7 +166,9 @@ async function enter(code){
   // يعيد إنشاء السجل العام إن انقطع التسجيل
   const ref=doc(db,"users",code);
   if(!(await getDoc(ref)).exists()) await setDoc(ref,{uid:auth.currentUser.uid});
-  me=code; $("my-code").textContent=code; showStep("chat"); accountButtons();
+  me=code; $("my-code").textContent=code;
+  const mark=`<svg xmlns="http://www.w3.org/2000/svg" width="190" height="130"><text x="8" y="90" transform="rotate(-25 95 65)" fill="#fff" fill-opacity=".13" font-family="monospace" font-size="15">${code}</text></svg>`;
+  document.querySelectorAll(".wm").forEach(e=>e.style.backgroundImage=`url("data:image/svg+xml,${encodeURIComponent(mark)}")`); showStep("chat"); accountButtons();
   unsub?.();
   unsub=onSnapshot(query(collection(db,"messages"),where("members","array-contains",auth.currentUser.uid)), snap=>{
     all=snap.docs.map(d=>({...d.data(),ref:d.ref})).sort((a,b)=>a.createdAt-b.createdAt);
@@ -193,7 +204,11 @@ function render(){
     const item=document.createElement("div"); item.className="msg"+(m.from===me?" mine":"");
     const add=(tag,cls,t)=>{const e=document.createElement(tag);e.className=cls;e.textContent=t||"";item.appendChild(e);return e;};
     if(m.text) add("div","",m.text);
-    if(m.image?.startsWith("data:image/")) add("img","").src=m.image;
+    if(m.image?.startsWith("data:image/")){
+      if(!m.mode) add("img","").src=m.image;
+      else if(m.from===me) add("div","",m.mode==="once"?"📷 صورة تُفتح مرة واحدة":"📷 صورة لمدة 5 دقائق");
+      else { const b=add("button","btn-primary mini",m.mode==="once"?"📷 افتح (مرة واحدة)":"📷 افتح (5 دقائق)"); b.type="button"; b.onclick=()=>openImage(m); }
+    }
     const left=Math.max(0,m.createdAt+TTL-Date.now());
     add("div","msg-meta",`${m.from} · يحذف خلال ${Math.floor(left/3600000)}س ${Math.floor(left%3600000/60000)}د`);
     if(m.from===me){
@@ -259,6 +274,33 @@ $("name-btn").onclick=()=>{
   n[active]=v.trim(); keep("names",n); render();
 };
 
+// صور مؤقتة
+let shown=null;
+function closeImage(){ shown=null; $("viewer-img").removeAttribute("src"); show($("viewer"),false); }
+async function openImage(m){
+  if(m.mode==="once"){
+    try { await deleteDoc(m.ref); } catch(e) { return alert("تعذر فتح الصورة"); }
+  } else {
+    const o=store("opened"); o[m.ref.id]=o[m.ref.id]||Date.now(); keep("opened",o);
+    if(Date.now()-o[m.ref.id]>=300000) return expire();
+  }
+  shown=m.mode==="five"?m.ref.id:null;
+  $("viewer-img").src=m.image; show($("viewer"));
+  $("viewer-note").textContent=m.mode==="once"?"لن تستطيع فتحها مرة أخرى":"تختفي بعد 5 دقائق من أول فتح";
+}
+function expire(){
+  if(!me) return;
+  const o=store("opened");
+  all.forEach(m=>{ const t=o[m.ref.id]; if(t&&Date.now()-t>=300000){ if(shown===m.ref.id) closeImage(); deleteDoc(m.ref).catch(()=>{}); } });
+}
+setInterval(expire,5000);
+$("viewer-close").onclick=closeImage;
+document.addEventListener("visibilitychange",()=>{ document.body.classList.toggle("away",document.hidden); if(document.hidden) closeImage(); });
+$("site-btn").onclick=async()=>{
+  const url=location.origin+location.pathname;
+  try { if(navigator.share) await navigator.share({title:document.title,url}); else { await navigator.clipboard.writeText(url); alert("تم نسخ الرابط"); } } catch(e) {}
+};
+
 $("search-btn").onclick=async()=>{
   const c=$("search-code").value.trim().toUpperCase();
   if(!c||c===me||c.includes("/")) return fail("search-error","أدخل رمز شخص آخر.");
@@ -277,7 +319,7 @@ $("image-input").onchange=()=>{
     const k=Math.min(1,720/Math.max(img.width,img.height)), c=document.createElement("canvas");
     c.width=img.width*k; c.height=img.height*k;
     c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-    pendingImg=c.toDataURL("image/jpeg",0.7); $("attach-btn").textContent="صورة ✓";
+    pendingImg=c.toDataURL("image/jpeg",0.7); $("attach-btn").textContent="صورة ✓"; show($("img-mode"));
     URL.revokeObjectURL(img.src);
   };
   img.src=URL.createObjectURL(f);
@@ -289,7 +331,11 @@ $("composer").onsubmit=async e=>{
   if(!active||(!text&&!pendingImg)) return;
   try {
     const peer=(await getDoc(doc(db,"users",active))).data();
-    await addDoc(collection(db,"messages"),{members:[auth.currentUser.uid,peer.uid],from:me,to:active,text,image:pendingImg,createdAt:Date.now()});
+    const mode=pendingImg?$("img-mode").value:"";
+    const send=(text,image,mode)=>addDoc(collection(db,"messages"),{members:[auth.currentUser.uid,peer.uid],from:me,to:active,text,image,mode,createdAt:Date.now()});
+    if(mode&&text){ await send(text,null,""); await send("",pendingImg,mode); }
+    else await send(text,pendingImg,mode);
+    $("img-mode").value=""; show($("img-mode"),false);
     $("msg-input").value=""; $("image-input").value=""; pendingImg=null; $("attach-btn").textContent="صورة";
   } catch(e) { alert("تعذر الإرسال"); }
 };
@@ -337,7 +383,7 @@ cv.style.zIndex=10000;
 let strokes=[], cur=null, timer;
 const locked=()=>$("lock-screen").style.display!=="none";
 function start(p,target){
-  if(target.closest("#admin-modal,input,button,.chat-panel.full")) return;
+  if(target.closest("#admin-modal,#viewer,input,select,button,.chat-panel.full")) return;
   clearTimeout(timer); cur=[[p.clientX,p.clientY]]; strokes.push(cur);
 }
 function move(p){
