@@ -62,6 +62,9 @@ html,body{overscroll-behavior:none}
 .chat-panel.full{display:flex;position:fixed;inset:0;z-index:9000;border:0;border-radius:0;padding-bottom:env(safe-area-inset-bottom,0px)}
 .chat-panel.full .messages{max-height:none;min-height:0}
 .chat-layout{grid-template-columns:1fr;min-height:0}
+.badge-new{display:inline-block;background:var(--danger);border-radius:99px;min-width:24px;padding:0 7px;margin-left:8px;font-size:14px}
+.mini{padding:4px 10px;font-size:12px;margin-top:6px}
+.peer-name{direction:rtl;font:600 15px system-ui;color:var(--accent)}
 </style></head>
 <body>
 <div id="lock-screen"><div class="lock-hint"></div></div>
@@ -77,8 +80,13 @@ html,body{overscroll-behavior:none}
 <div class="field"><label for="birthDate">تاريخ الميلاد</label><input id="birthDate" type="date"></div>
 <div class="field"><label for="devCodeInput">رمز المبرمج (إلزامي)</label><input id="devCodeInput" dir="ltr"></div>
 </div>
-<div id="reg-error" class="error hidden"></div>
+<div class="field"><label>كلمة سر حسابك (6 خانات على الأقل)</label><input id="userPass" type="password"></div><div id="reg-error" class="error hidden"></div>
 <button id="start-cipher-btn" class="btn-primary">التحقق وإنشاء الرمز المشفر</button>
+<h3 style="margin:28px 0 10px">لدي حساب</h3>
+<div class="field"><input id="login-code" dir="ltr" placeholder="OZ-XXXXX-XXXXX"></div>
+<div class="field"><input id="login-pass" type="password" placeholder="كلمة السر"></div>
+<div id="login-error" class="error hidden"></div>
+<button id="login-btn" class="btn-ghost">دخول</button>
 </section>
 <section id="step-cipher" class="hidden"><div class="cipher-box">
 <h3>يرجى الانتظار 40 ثانية لإنشاء رمزك المشفر</h3><div id="countdown" class="timer">40s</div>
@@ -87,6 +95,9 @@ html,body{overscroll-behavior:none}
 <section id="step-chat" class="hidden"><div class="chat-layout">
 <aside class="sidebar">
 <label>رمزك المشفر</label><div id="my-code" class="my-code"></div>
+<button id="share-btn" class="btn-ghost">نسخ / مشاركة الرمز</button>
+<button id="pass-btn" class="btn-ghost hidden">ضع كلمة سر لحسابك</button>
+<button id="logout-btn" class="btn-ghost hidden">تسجيل الخروج</button>
 <label for="search-code">البحث عن شخص برمزه المشفر</label>
 <div style="display:flex;gap:6px"><input id="search-code" dir="ltr" placeholder="OZ-XXXXX-XXXXX"><button id="search-btn" class="btn-primary">بحث</button></div>
 <div id="search-error" class="error hidden"></div><button id="search-result" class="result hidden"></button>
@@ -94,7 +105,7 @@ html,body{overscroll-behavior:none}
 <button id="reset-btn" class="btn-danger" style="margin-top:auto">حذف الحساب</button>
 </aside>
 <main class="chat-panel">
-<div class="chat-top"><button type="button" id="back-btn" class="btn-ghost">→ رجوع</button><strong id="active-peer-label" dir="auto"></strong><span style="font-size:12px;color:var(--muted)">تُحذف الرسائل بعد 12 ساعة</span></div>
+<div class="chat-top"><button type="button" id="back-btn" class="btn-ghost">→ رجوع</button><strong id="active-peer-label" dir="auto"></strong><button type="button" id="name-btn" class="btn-ghost mini">تسمية</button><span style="font-size:12px;color:var(--muted)">تُحذف الرسائل بعد 12 ساعة</span></div>
 <div id="messages" class="messages"></div>
 <form id="composer" class="composer"><input id="image-input" type="file" accept="image/*" class="hidden"><button type="button" id="attach-btn" class="btn-ghost">صورة</button><input id="msg-input" placeholder="اكتب رسالة..."><button class="btn-primary">إرسال</button></form>
 </main></div></section>
@@ -112,7 +123,7 @@ html,body{overscroll-behavior:none}
 </div></div></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,signInAnonymously,signInWithEmailAndPassword,signOut,deleteUser} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getAuth,signInAnonymously,signInWithEmailAndPassword,signOut,deleteUser,EmailAuthProvider,linkWithCredential} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,doc,getDoc,getDocs,setDoc,addDoc,deleteDoc,collection,query,where,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // الصق إعدادات مشروعك هنا
@@ -146,7 +157,7 @@ async function enter(code){
   // يعيد إنشاء السجل العام إن انقطع التسجيل
   const ref=doc(db,"users",code);
   if(!(await getDoc(ref)).exists()) await setDoc(ref,{uid:auth.currentUser.uid});
-  me=code; $("my-code").textContent=code; showStep("chat");
+  me=code; $("my-code").textContent=code; showStep("chat"); accountButtons();
   unsub?.();
   unsub=onSnapshot(query(collection(db,"messages"),where("members","array-contains",auth.currentUser.uid)), snap=>{
     all=snap.docs.map(d=>({...d.data(),ref:d.ref})).sort((a,b)=>a.createdAt-b.createdAt);
@@ -156,19 +167,27 @@ async function enter(code){
 
 const peersKey = () => "oz_peers_"+me;
 const saved = () => JSON.parse(localStorage.getItem(peersKey())||"[]");
+const store = k => JSON.parse(localStorage.getItem("oz_"+k+"_"+me)||"{}");
+const keep = (k,v) => localStorage.setItem("oz_"+k+"_"+me,JSON.stringify(v));
 const other = m => m.from===me ? m.to : m.from;
 
 function render(){
   if(!me) return;
   all.filter(m=>m.createdAt<Date.now()-TTL).forEach(m=>deleteDoc(m.ref).catch(()=>{}));
   const live=all.filter(m=>m.createdAt>=Date.now()-TTL);
+  if(active){ const r=store("read"); r[active]=Math.max(r[active]||0,...live.filter(m=>m.from===active).map(m=>m.createdAt)); keep("read",r); }
   $("peer-list").replaceChildren(...[...new Set([...saved(),...live.map(other)])].map(c=>{
     const el=document.createElement("div");
-    el.className="peer-item"+(c===active?" active":""); el.textContent=c;
+    el.className="peer-item"+(c===active?" active":"");
+    const name=store("names")[c];
+    if(name){ const s=document.createElement("div"); s.className="peer-name"; s.textContent=name; el.appendChild(s); }
+    el.append(c);
+    const seen=store("read")[c]||0, n=live.filter(m=>m.from===c&&m.createdAt>seen).length;
+    if(n&&c!==active){ const b=document.createElement("span"); b.className="badge-new"; b.textContent=n; el.appendChild(b); }
     el.onclick=()=>openChat(c);
     return el;
   }));
-  $("active-peer-label").textContent=active?"محادثة مع: "+active:"ابحث عن رمز مشفر للبدء";
+  $("active-peer-label").textContent=active?store("names")[active]||active:"ابحث عن رمز مشفر للبدء";
   const box=$("messages");
   box.replaceChildren(...live.filter(m=>other(m)===active).map(m=>{
     const item=document.createElement("div"); item.className="msg"+(m.from===me?" mine":"");
@@ -177,6 +196,10 @@ function render(){
     if(m.image?.startsWith("data:image/")) add("img","").src=m.image;
     const left=Math.max(0,m.createdAt+TTL-Date.now());
     add("div","msg-meta",`${m.from} · يحذف خلال ${Math.floor(left/3600000)}س ${Math.floor(left%3600000/60000)}د`);
+    if(m.from===me){
+      const b=add("button","btn-danger mini","حذف"); b.type="button";
+      b.onclick=()=>{ if(confirm("حذف الرسالة من الطرفين؟")) deleteDoc(m.ref).catch(()=>alert("تعذر الحذف")); };
+    }
     return item;
   }));
   box.scrollTop=box.scrollHeight;
@@ -193,6 +216,8 @@ $("start-cipher-btn").onclick=async()=>{
   const [firstName,lastName,birthDate,invite]=["firstName","lastName","birthDate","devCodeInput"].map(i=>$(i).value.trim());
   if(!firstName||!lastName||!birthDate||!invite) return fail("reg-error","يرجى ملء جميع الحقول.");
   const code="OZ-"+[0,1].map(()=>crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().padStart(5,"0").slice(-5)).join("-");
+  const pass=$("userPass").value;
+  if(pass.length<6) return fail("reg-error","كلمة السر يجب أن تكون 6 خانات على الأقل.");
   $("start-cipher-btn").disabled=true;
   try {
     // الخادم يرفض الحفظ إذا كان رمز المبرمج خاطئاً
@@ -201,13 +226,37 @@ $("start-cipher-btn").onclick=async()=>{
     $("start-cipher-btn").disabled=false;
     return fail("reg-error","رمز المبرمج غير صحيح أو تعذر الاتصال.");
   }
-  show($("reg-error"),false); showStep("cipher");
+  await setPass(code,pass).catch(()=>{});
+  $("userPass").value=""; show($("reg-error"),false); showStep("cipher");
   let n=0; $("cipher-log").textContent="Generating cipher code...\n";
   const t=setInterval(async()=>{
     n++; $("countdown").textContent=(40-n)+"s"; $("progress-bar").style.width=n*2.5+"%";
     if(n%8===0) $("cipher-log").textContent+=`[+${n}s] working...\n`;
     if(n>=40){ clearInterval(t); $("start-cipher-btn").disabled=false; await enter(code); }
   },1000);
+};
+
+const mail = c => c.toLowerCase()+"@oz.net";
+const setPass = (code,pass) => linkWithCredential(auth.currentUser,EmailAuthProvider.credential(mail(code),pass));
+function accountButtons(){ const a=auth.currentUser.isAnonymous; show($("pass-btn"),a); show($("logout-btn"),!a); }
+$("pass-btn").onclick=async()=>{
+  const p=prompt("اكتب كلمة سر من 6 خانات على الأقل"); if(!p) return;
+  try { await setPass(me,p); accountButtons(); alert("تم. احفظ رمزك وكلمة السر لتدخل من أي هاتف."); }
+  catch(e) { alert("تعذر: "+(e.code||e.message)); }
+};
+$("logout-btn").onclick=async()=>{ unsub?.(); me=null; active=null; all=[]; await signOut(auth); await initApp(); };
+$("login-btn").onclick=async()=>{
+  try {
+    await signInWithEmailAndPassword(auth,mail($("login-code").value.trim()),$("login-pass").value);
+    $("login-pass").value=""; show($("login-error"),false); await initApp();
+  } catch(e) { fail("login-error","الرمز أو كلمة السر غير صحيحة، أو لا يوجد اتصال."); }
+};
+$("share-btn").onclick=async()=>{
+  try { if(navigator.share) await navigator.share({text:me}); else { await navigator.clipboard.writeText(me); alert("تم النسخ"); } } catch(e) {}
+};
+$("name-btn").onclick=()=>{
+  const n=store("names"), v=prompt("اسم جهة الاتصال",n[active]||""); if(v===null) return;
+  n[active]=v.trim(); keep("names",n); render();
 };
 
 $("search-btn").onclick=async()=>{
@@ -329,7 +378,18 @@ $("admin-login-btn").onclick=async()=>{
     step="profiles";
     const users=await getDocs(collection(adminDb,"profiles"));
     $("new-dev-code").value=cfg.data()?.devCode||"";
-    $("admin-users").replaceChildren(...users.docs.map(d=>{const u=d.data(),e=document.createElement("div");e.textContent=`${u.code} — ${u.firstName} ${u.lastName} (${u.birthDate})`;return e;}));
+    const banned=new Set((await getDocs(collection(adminDb,"banned"))).docs.map(d=>d.id));
+    $("admin-users").replaceChildren(...users.docs.map(d=>{
+      const u=d.data(), e=document.createElement("div"), b=document.createElement("button");
+      e.textContent=`${u.code} — ${u.firstName} ${u.lastName} (${u.birthDate}) `;
+      const label=()=>{ b.textContent=banned.has(d.id)?"إلغاء الحظر":"حظر"; b.className="mini "+(banned.has(d.id)?"btn-ghost":"btn-danger"); };
+      b.onclick=async()=>{
+        const ref=doc(adminDb,"banned",d.id);
+        try { if(banned.has(d.id)){ await deleteDoc(ref); banned.delete(d.id); } else { await setDoc(ref,{code:u.code}); banned.add(d.id); } label(); }
+        catch(err) { alert("تعذر: "+err.code); }
+      };
+      label(); e.appendChild(b); return e;
+    }));
     show($("admin-auth"),false); show($("admin-panel")); show($("admin-save-msg"),false);
   } catch(e) { fail("admin-auth-err",`تعذر الدخول — السبب: ${e.code||e.message} | المرحلة: ${step} | UID: ${adminAuth.currentUser?.uid||"-"}`); }
 };
