@@ -81,6 +81,12 @@ html,body{overscroll-behavior:none}
 #cipher-log{height:300px;color:#00ff66;text-shadow:0 0 6px #00ff66;background:#000}
 #peer-state{font-size:12px;color:var(--accent)}
 #dialog-text img{margin:12px auto 0;background:#fff;padding:10px;max-width:100%}
+#app{background:linear-gradient(rgba(5,7,10,.55),rgba(5,7,10,.55)),var(--bg)}
+#app::before{content:"";position:fixed;inset:0;pointer-events:none;background:linear-gradient(rgba(5,7,10,.45),rgba(5,7,10,.45)),url("bg.jpg") center/contain no-repeat,#05070a}
+.container{position:relative}
+.card{background:rgba(11,16,23,.72)}
+.sidebar{background:rgba(11,16,23,.6)}
+.chat-panel.full{background:linear-gradient(rgba(5,7,10,.72),rgba(5,7,10,.72)),url("bg.jpg") center/contain no-repeat,#05070a}
 </style></head>
 <body>
 <div id="lock-screen"><canvas id="rain"></canvas><div class="lock-hint"></div></div>
@@ -415,7 +421,7 @@ $("mic-btn").onclick=async()=>{
           if(lock&&!await getSecret()) return;
           const sound=lock?{kind:"audio",enc:await encrypt(f.result,secret)}:{audio:f.result};
           await addDoc(collection(db,"messages"),{members:[auth.currentUser.uid,peer.uid],from:me,to,text:"",...sound,life:+$("life").value||0,createdAt:Date.now()});
-        }catch(e){ note("تعذر الإرسال"); }
+        }catch(e){ note("تعذر الإرسال — السبب: "+(e.code||e.message)); }
       };
       f.readAsDataURL(new Blob(parts,{type:r.mimeType}));
     };
@@ -560,7 +566,7 @@ $("composer").onsubmit=async e=>{
     else await send(body,pendingImg,mode);
     $("img-mode").value=""; show($("img-mode"),false);
     $("msg-input").value=""; $("image-input").value=""; pendingImg=null; $("attach-btn").textContent="صورة";
-  } catch(e) { note("تعذر الإرسال"); }
+  } catch(e) { note("تعذر الإرسال — السبب: "+(e.code||e.message)); }
 };
 
 $("reset-btn").onclick=async()=>{
