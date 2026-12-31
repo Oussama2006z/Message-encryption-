@@ -124,7 +124,7 @@ html,body{overscroll-behavior:none}
 <main class="chat-panel">
 <div class="chat-top"><button type="button" id="back-btn" class="btn-ghost">→ رجوع</button><strong id="active-peer-label" dir="auto"></strong><button type="button" id="name-btn" class="btn-ghost mini">تسمية</button><span style="font-size:12px;color:var(--muted)">تُحذف الرسائل بعد 12 ساعة</span></div>
 <div id="peer-state" style="padding:0 16px"></div><div class="wm-box"><div id="messages" class="messages"></div><div class="wm"></div></div>
-<form id="composer" class="composer"><select id="life"><option value="">⏱ 12 ساعة</option><option value="60000">⏱ دقيقة</option><option value="3600000">⏱ ساعة</option><option value="21600000">⏱ 6 ساعات</option></select><button type="button" id="mic-btn" class="btn-ghost">🎤</button><select id="lock-mode"><option value="">رسالة عادية</option><option value="1">🔒 نص مشفر</option></select><select id="img-mode" class="hidden"><option value="">صورة عادية</option><option value="five">تختفي بعد 5 دقائق من فتحها</option><option value="once">تُفتح مرة واحدة</option></select><input id="image-input" type="file" accept="image/*" class="hidden"><button type="button" id="attach-btn" class="btn-ghost">صورة</button><input id="msg-input" placeholder="اكتب رسالة..."><button class="btn-primary">إرسال</button></form>
+<form id="composer" class="composer"><select id="life"><option value="">⏱ 12 ساعة</option><option value="60000">⏱ دقيقة</option><option value="3600000">⏱ ساعة</option><option value="21600000">⏱ 6 ساعات</option></select><button type="button" id="mic-btn" class="btn-ghost">🎤</button><select id="lock-mode"><option value="">رسالة عادية</option><option value="1">🔒 مشفرة</option></select><select id="img-mode" class="hidden"><option value="">صورة عادية</option><option value="five">تختفي بعد 5 دقائق من فتحها</option><option value="once">تُفتح مرة واحدة</option></select><input id="image-input" type="file" accept="image/*" class="hidden"><button type="button" id="attach-btn" class="btn-ghost">صورة</button><input id="msg-input" placeholder="اكتب رسالة..."><button class="btn-primary">إرسال</button></form>
 </main></div></section>
 </div><footer>جميع الحقوق محفوظة © Oussama /Z</footer></div></div>
 <div id="viewer" class="hidden"><img id="viewer-img" alt=""><div id="viewer-note"></div><button id="viewer-close" class="btn-ghost">إغلاق</button><div class="wm"></div></div>
@@ -209,20 +209,50 @@ async function verifyUser(){
   }catch(e){ return false; }
 }
 const forgetKeys=()=>{ localStorage.removeItem("oz_fp_"+me); localStorage.removeItem("oz_cred_"+me); };
+let lastPass="";
+function noise(){
+  try{ audio=audio||new AudioContext(); audio.resume();
+    const buf=audio.createBuffer(1,audio.sampleRate*2,audio.sampleRate), d=buf.getChannelData(0);
+    let v=0; for(let i=0;i<d.length;i++){ if(i%900===0) v=Math.random(); d[i]=(Math.random()*2-1)*v*.25; }
+    const s=audio.createBufferSource(); s.buffer=buf; s.connect(audio.destination); s.start(); }catch(e){}
+}
+// رسم X يفتح كل الرسائل المشفرة بنفس كلمة السر
+let unlocking=false;
+async function unlockChat(){
+  const peer=active, locked=all.filter(m=>m.enc&&!dead(m)&&!opened.has(m.ref.id)&&(m.from===peer||m.to===peer));
+  if(unlocking||!locked.length) return;
+  unlocking=true;
+  try{
+    const first=locked.at(-1), text=await unlock(first.enc);
+    if(text!==null&&active===peer){
+      opened.set(first.ref.id,text);
+      for(const m of locked) try{ opened.set(m.ref.id,await decrypt(m.enc,lastPass)); }catch(e){}
+      render(); buzz();
+    }
+  } finally { unlocking=false; }
+}
+async function getSecret(){
+  if(secret) return secret;
+  const p=await askText("كلمة سر للتشفير (8 خانات على الأقل). اتفق عليها مع الطرف الآخر خارج الموقع.","","password");
+  if(p===null) return null;
+  if(p.length<8){ await note("كلمة السر قصيرة."); return null; }
+  return secret=p;
+}
 async function unlock(data){
   const peer=active, saved=store("fp")[peer];
   if(saved && await verifyUser()){
-    try{ return await decrypt(data,saved); }catch(e){}
+    try{ const t=await decrypt(data,saved); lastPass=saved; return t; }catch(e){}
   }
   const pass=await askText("أدخل كلمة السر المتفق عليها لهذه الرسالة","","password"); if(pass===null) return null;
   let text; try{ text=await decrypt(data,pass); }catch(e){ await note("كلمة السر غير صحيحة."); return null; }
+  lastPass=pass;
   if(window.PublicKeyCredential && pass!==saved && await ask("تفعيل البصمة أو الوجه لهذه المحادثة؟ ستُحفظ كلمة السر على هذا الهاتف.")){
     if(await verifyUser()){ const f=store("fp"); f[peer]=pass; keep("fp",f); }
     else await note("لم يتم تفعيل البصمة. تأكد من وجود قفل شاشة في هاتفك.");
   }
   return text;
 }
-const b64=u=>btoa(String.fromCharCode(...u)), unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const b64=u=>{ let s=""; for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode(...u.subarray(i,i+8192)); return btoa(s); }, unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function keyFrom(pass,salt){
   const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass),"PBKDF2",false,["deriveKey"]);
   return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
@@ -310,18 +340,12 @@ function render(){
     const item=document.createElement("div"); item.className="msg"+(m.from===me?" mine":"");
     const add=(tag,cls,t)=>{const e=document.createElement(tag);e.className=cls;e.textContent=t||"";item.appendChild(e);return e;};
     if(m.enc){
-      if(opened.has(m.ref.id)) add("div","",opened.get(m.ref.id));
-      else {
-        const s=add("div","cipher","🔒 "+m.enc.split(".")[2].slice(0,40));
-        const b=add("button","btn-primary mini","إظهار"); b.type="button";
-        b.onclick=async()=>{
-          b.disabled=true;
-          const text=await unlock(m.enc); b.disabled=false;
-          if(text===null) return;
-          opened.set(m.ref.id,text);
-          if(s.isConnected){ b.remove(); reveal(s,text); } else render();
-        };
-      }
+      const clear=opened.get(m.ref.id);
+      if(m.kind==="audio"){
+        const b=add("button","btn-ghost mini",clear?"▶ رسالة صوتية":"▶ 🔒 صوت مشفر"); b.type="button";
+        b.onclick=()=>clear?new Audio(clear).play():noise();
+      } else if(clear) add("div","",clear);
+      else add("div","cipher","🔒 "+m.enc.split(".")[2].slice(0,40));
     } else if(m.text) add("div","",m.text);
     if(m.audio?.startsWith("data:audio/")){
       const b=add("button","btn-ghost mini","▶ رسالة صوتية"); b.type="button"; b.onclick=()=>new Audio(m.audio).play();
@@ -387,7 +411,10 @@ $("mic-btn").onclick=async()=>{
         if(!await ask("إرسال الرسالة الصوتية؟")) return;
         try{
           const peer=(await getDoc(doc(db,"users",to))).data();
-          await addDoc(collection(db,"messages"),{members:[auth.currentUser.uid,peer.uid],from:me,to,text:"",audio:f.result,life:+$("life").value||0,createdAt:Date.now()});
+          const lock=!!$("lock-mode").value;
+          if(lock&&!await getSecret()) return;
+          const sound=lock?{kind:"audio",enc:await encrypt(f.result,secret)}:{audio:f.result};
+          await addDoc(collection(db,"messages"),{members:[auth.currentUser.uid,peer.uid],from:me,to,text:"",...sound,life:+$("life").value||0,createdAt:Date.now()});
         }catch(e){ note("تعذر الإرسال"); }
       };
       f.readAsDataURL(new Blob(parts,{type:r.mimeType}));
@@ -525,12 +552,7 @@ $("composer").onsubmit=async e=>{
     const mode=pendingImg?$("img-mode").value:"";
     let body=text, enc="";
     if($("lock-mode").value&&text){
-      if(!secret){
-        const p=await askText("كلمة سر للتشفير (8 خانات على الأقل). اتفق عليها مع الطرف الآخر خارج الموقع.","","password");
-        if(p===null) return;
-        if(p.length<8) return note("كلمة السر قصيرة.");
-        secret=p;
-      }
+      if(!await getSecret()) return;
       enc=await encrypt(text,secret); body="";
     }
     const send=(text,image,mode)=>addDoc(collection(db,"messages"),{members:[auth.currentUser.uid,peer.uid],from:me,to:active,text,image,mode,enc,life:+$("life").value||0,createdAt:Date.now()});
@@ -559,7 +581,8 @@ $("reset-btn").onclick=async()=>{
 // رسم الرقم 4 لفتح الموقع، وحرف Z للوحة المسؤول
 const SHAPES={
   four:[[[.7,0],[0,.68],[1,.68]],[[.7,0],[.7,1]]],
-  zed:[[[0,0],[1,0],[0,1],[1,1]]]
+  zed:[[[0,0],[1,0],[0,1],[1,1]]],
+  ex:[[[0,0],[1,1]],[[1,0],[0,1]]]
 };
 function cloud(strokes){
   const pts=[];
@@ -585,7 +608,7 @@ cv.style.zIndex=10000;
 let strokes=[], cur=null, timer;
 const locked=()=>$("lock-screen").style.display!=="none";
 function start(p,target){
-  if(target.closest("#dialog,#admin-modal,#viewer,input,select,button,.chat-panel.full")) return;
+  if(target.closest("#dialog,#admin-modal,#viewer,input,select,button,.composer")) return;
   clearTimeout(timer); cur=[[p.clientX,p.clientY]]; strokes.push(cur);
 }
 function move(p){
@@ -600,7 +623,8 @@ function end(){
     const s=strokes; strokes=[]; g.clearRect(0,0,cv.width,cv.height);
     if(locked()){
       if(matches(s,"four")){ $("lock-screen").style.display="none"; $("app").style.display="block"; granted(); initApp(); }
-    } else if(matches(s,"zed")) openAdmin();
+    } else if(panel.classList.contains("full")){ if(matches(s,"ex")) unlockChat(); }
+    else if(matches(s,"zed")) openAdmin();
   },900);
 }
 let touched=0;
