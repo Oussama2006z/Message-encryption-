@@ -118,6 +118,14 @@ button.loading::after{content:"";display:inline-block;width:15px;height:15px;mar
 <h3>يرجى الانتظار 40 ثانية لإنشاء رمزك المشفر</h3><div id="countdown" class="timer">40s</div>
 <div class="progress-wrap"><div id="progress-bar" class="progress-bar"></div></div><canvas id="art" width="280" height="280"></canvas><div id="cipher-log" class="log"></div>
 </div></section>
+<section id="step-done" class="hidden"><div class="cipher-box" style="color:#00ff66;text-shadow:0 0 8px #00ff66">
+<h2 dir="ltr">ACCESS GRANTED</h2>
+<p dir="ltr" style="margin-top:12px">This is your encrypted account.</p><p>هذا هو حسابك المشفر.</p>
+<p dir="ltr" style="margin-top:12px">Your code / رمزك</p>
+<div id="done-code" class="my-code" dir="ltr" style="font-size:20px;margin:10px 0 18px"></div>
+<button type="button" id="done-share" class="btn-ghost">هذا هو رمزك: نسخ أو مشاركة</button>
+<button type="button" id="done-go" class="btn-primary" style="margin-top:10px">متابعة إلى حسابي</button>
+</div></section>
 <section id="step-chat" class="hidden"><div class="chat-layout">
 <aside class="sidebar">
 <label>رمزك المشفر</label><div id="my-code" class="my-code"></div>
@@ -291,7 +299,7 @@ const raining=setInterval(()=>{
   drops.forEach((y,i)=>{ rc.fillText(scramble(1),i*18,y*18); drops[i]=y*18>rain.height&&Math.random()>.97?0:y+1; });
 },70);
 
-function showStep(s){ for(const n of ["register","cipher","chat"]) show($("step-"+n),n===s); }
+function showStep(s){ for(const n of ["register","cipher","done","chat"]) show($("step-"+n),n===s); }
 
 async function initApp(){
   showStep("register");
@@ -507,7 +515,17 @@ $("start-cipher-btn").onclick=async()=>{
   const t=setInterval(async()=>{
     n++; $("countdown").textContent=(40-n)+"s"; $("progress-bar").style.width=n*2.5+"%";
     if(n%8===0) $("cipher-log").textContent+=`[+${n}s] working...\n`;
-    if(n>=40){ clearInterval(t); $("start-cipher-btn").disabled=false; await enter(code); }
+    if(n>=40){ clearInterval(t); $("start-cipher-btn").disabled=false;
+      $("done-code").textContent=code; showStep("done"); buzz();
+      $("done-share").onclick=async()=>{
+        try { if(navigator.share) await navigator.share({text:code}); else { await navigator.clipboard.writeText(code); await note("تم النسخ"); } } catch(e) {}
+      };
+      $("done-go").onclick=async()=>{
+        $("done-go").classList.add("loading");
+        try { await enter(code); } catch(e) { await note("تعذر الدخول — السبب: "+(e.code||e.message)); }
+        $("done-go").classList.remove("loading");
+      };
+    }
   },1000);
 };
 
