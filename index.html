@@ -87,6 +87,10 @@ html,body{overscroll-behavior:none}
 .card{background:rgba(11,16,23,.72)}
 .sidebar{background:rgba(11,16,23,.6)}
 .chat-panel.full{background:linear-gradient(rgba(5,7,10,.72),rgba(5,7,10,.72)),url("bg.jpg") center/contain no-repeat,#05070a}
+#art{display:block;width:100%;max-width:280px;margin:0 auto 12px;background:#000;border:1px solid var(--border);border-radius:12px}
+button.loading{pointer-events:none;opacity:.85}
+button.loading::after{content:"";display:inline-block;width:15px;height:15px;margin-inline-start:8px;vertical-align:middle;border:3px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style></head>
 <body>
 <div id="lock-screen"><canvas id="rain"></canvas><div class="lock-hint"></div></div>
@@ -112,7 +116,7 @@ html,body{overscroll-behavior:none}
 </section>
 <section id="step-cipher" class="hidden"><div class="cipher-box">
 <h3>يرجى الانتظار 40 ثانية لإنشاء رمزك المشفر</h3><div id="countdown" class="timer">40s</div>
-<div class="progress-wrap"><div id="progress-bar" class="progress-bar"></div></div><div id="cipher-log" class="log"></div>
+<div class="progress-wrap"><div id="progress-bar" class="progress-bar"></div></div><canvas id="art" width="280" height="280"></canvas><div id="cipher-log" class="log"></div>
 </div></section>
 <section id="step-chat" class="hidden"><div class="chat-layout">
 <aside class="sidebar">
@@ -435,11 +439,43 @@ $("qr-btn").onclick=()=>{
 };
 
 // شاشة الهاكر
+function drawArt(){
+  const c=$("art").getContext("2d"), started=Date.now();
+  const inside=(x,y,cx,cy,rx,ry)=>((x-cx)/rx)**2+((y-cy)/ry)**2<=1;
+  // قناع بقلنسوة، ثم قفل تشفير
+  const mask=(x,y)=>{
+    const face=inside(x,y,140,150,62,88);
+    if(face){
+      if(inside(x,y,115,128,20,9)||inside(x,y,165,128,20,9)) return "#ff4d6d";
+      if(Math.abs(y-192-(x-140)**2/-90)<6&&Math.abs(x-140)<38) return "#000";
+      if(Math.abs(x-140)<5&&y>135&&y<170) return "#00b8ff";
+      return "#e6f1ff";
+    }
+    return inside(x,y,140,140,108,132)&&!inside(x,y,140,152,72,100)?"#00ff66":null;
+  };
+  const lock=(x,y)=>{
+    if(x>70&&x<210&&y>130&&y<240) return inside(x,y,140,175,14,14)||(Math.abs(x-140)<6&&y>175&&y<210)?"#000":"#00b8ff";
+    return y<=130&&inside(x,y,140,110,55,70)&&!inside(x,y,140,110,32,46)?"#b14dff":null;
+  };
+  const t=setInterval(()=>{
+    if($("step-cipher").classList.contains("hidden")) return clearInterval(t);
+    const sec=(Date.now()-started)/1000, shape=Math.floor(sec/10)%2?lock:mask;
+    c.fillStyle="#000"; c.fillRect(0,0,280,280); c.font="bold 11px monospace";
+    for(let y=10;y<280;y+=10) for(let x=2;x<280;x+=8){
+      const color=shape(x,y);
+      if(color){ c.fillStyle=color; c.fillText(Math.random()<.5?"0":"1",x,y); }
+      else if(Math.random()<.03){ c.fillStyle="#0a5c2e"; c.fillText(Math.floor(Math.random()*10),x,y); }
+    }
+  },120);
+}
+
 function hacker(){
   const pick=a=>a[Math.floor(Math.random()*a.length)], hex=()=>Math.random().toString(16).slice(2,10).toUpperCase();
   const t=setInterval(()=>{
     if($("step-cipher").classList.contains("hidden")) return clearInterval(t);
     const log=$("cipher-log");
+    log.style.color=log.style.textShadow="";
+    log.style.color=pick(["#00ff66","#00ff66","#00b8ff","#b14dff","#ffd23f"]);
     log.textContent+=`> ${pick(["Decrypting","Injecting","Bypassing","Scanning","Compiling","Tracing","Spoofing","Initializing"])} ${pick(["firewall","mainframe","proxy chain","RSA handshake","kernel module","secure tunnel","quantum key","ghost node"])}... 0x${hex()} [${pick(["OK","OK","GRANTED","DONE"])}]\n`;
     log.scrollTop=log.scrollHeight;
   },450);
@@ -457,16 +493,16 @@ $("start-cipher-btn").onclick=async()=>{
   const code="OZ-"+[0,1].map(()=>crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().padStart(5,"0").slice(-5)).join("-");
   const pass=$("userPass").value;
   if(pass.length<6) return fail("reg-error","كلمة السر يجب أن تكون 6 خانات على الأقل.");
-  $("start-cipher-btn").disabled=true;
+  $("start-cipher-btn").disabled=true; $("start-cipher-btn").classList.add("loading");
   try {
     // الخادم يرفض الحفظ إذا كان رمز المبرمج خاطئاً
     await setDoc(doc(db,"profiles",auth.currentUser.uid),{code,firstName,lastName,birthDate,invite});
   } catch(e) {
-    $("start-cipher-btn").disabled=false;
+    $("start-cipher-btn").disabled=false; $("start-cipher-btn").classList.remove("loading");
     return fail("reg-error","رمز المبرمج غير صحيح أو تعذر الاتصال.");
   }
   await setPass(code,pass).catch(()=>{});
-  $("userPass").value=""; show($("reg-error"),false); showStep("cipher"); hacker();
+  $("userPass").value=""; show($("reg-error"),false); $("start-cipher-btn").classList.remove("loading"); showStep("cipher"); hacker(); drawArt();
   let n=0; $("cipher-log").textContent="Generating cipher code...\n";
   const t=setInterval(async()=>{
     n++; $("countdown").textContent=(40-n)+"s"; $("progress-bar").style.width=n*2.5+"%";
@@ -485,10 +521,12 @@ $("pass-btn").onclick=async()=>{
 };
 $("logout-btn").onclick=async()=>{ forgetKeys(); unsub?.(); me=null; active=null; all=[]; await signOut(auth); await initApp(); };
 $("login-btn").onclick=async()=>{
+  $("login-btn").classList.add("loading");
   try {
     await signInWithEmailAndPassword(auth,mail($("login-code").value.trim()),$("login-pass").value);
     $("login-pass").value=""; show($("login-error"),false); await initApp();
   } catch(e) { fail("login-error","الرمز أو كلمة السر غير صحيحة، أو لا يوجد اتصال."); }
+  finally { $("login-btn").classList.remove("loading"); }
 };
 $("share-btn").onclick=async()=>{
   try { if(navigator.share) await navigator.share({text:me}); else { await navigator.clipboard.writeText(me); note("تم النسخ"); } } catch(e) {}
